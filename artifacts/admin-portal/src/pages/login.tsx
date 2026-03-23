@@ -8,8 +8,6 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { Shield, Lock, Mail, Eye, EyeOff, Loader2, AlertTriangle } from "lucide-react";
 
-const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
-
 export default function LoginPage() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
@@ -24,8 +22,9 @@ export default function LoginPage() {
     fetch("/api/auth/user", { credentials: "include" })
       .then((r) => r.json())
       .then((data) => {
-        if (data?.user?.role === "admin") setLocation(`${BASE}/`);
-      });
+        if (data?.user?.role === "admin") setLocation("/");
+      })
+      .catch(() => {});
   }, [setLocation]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -58,7 +57,7 @@ export default function LoginPage() {
 
       queryClient.invalidateQueries({ queryKey: ["admin-user"] });
       toast({ title: "مرحباً بك في لوحة المطور ✅" });
-      setLocation(`${BASE}/`);
+      setLocation("/");
     } catch {
       toast({ title: "خطأ في الاتصال", variant: "destructive" });
     } finally {
@@ -68,7 +67,7 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
-      <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-background to-background" />
+      <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-background to-background pointer-events-none" />
 
       <div className="w-full max-w-sm relative z-10">
         <div className="text-center mb-8">

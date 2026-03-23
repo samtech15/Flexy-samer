@@ -9,35 +9,28 @@ import DashboardPage from "@/pages/dashboard";
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
-const API_BASE = "/api";
-
-export function getApiUrl(path: string) {
-  return `${API_BASE}${path}`;
-}
 
 function ProtectedRoute({ component: Component }: { component: React.ComponentType }) {
   const [, setLocation] = useLocation();
   const { data, isLoading } = useQuery({
     queryKey: ["admin-user"],
     queryFn: async () => {
-      const res = await fetch(getApiUrl("/auth/user"), { credentials: "include" });
+      const res = await fetch("/api/auth/user", { credentials: "include" });
       return res.json();
     },
   });
 
   useEffect(() => {
     if (!isLoading) {
-      if (!data?.user) {
-        setLocation(`${BASE}/login`);
-      } else if (data.user.role !== "admin") {
-        setLocation(`${BASE}/login`);
+      if (!data?.user || data.user.role !== "admin") {
+        setLocation("/login");
       }
     }
   }, [data, isLoading, setLocation]);
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent" />
       </div>
     );

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -12,8 +13,6 @@ import {
 } from "lucide-react";
 import { format } from "date-fns";
 import { arDZ } from "date-fns/locale";
-
-const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 interface AppUser {
   id: string;
@@ -32,6 +31,7 @@ interface AppUser {
 export default function DashboardPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [, setLocation] = useLocation();
 
   const [searchTerm, setSearchTerm] = useState("");
   const [topUpAmounts, setTopUpAmounts] = useState<Record<string, string>>({});
@@ -70,7 +70,7 @@ export default function DashboardPage() {
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
     queryClient.clear();
-    window.location.href = `${BASE}/login`;
+    setLocation("/login");
   };
 
   const handleTopUp = async (userId: string, userName: string) => {
