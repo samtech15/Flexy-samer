@@ -8,14 +8,147 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useListSales, useCreateSale, useListInventory, type Sale } from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
-import { ShoppingCart, Plus, Package, FileText, TrendingUp } from "lucide-react";
+import { ShoppingCart, Plus, Package, FileText, TrendingUp, Printer, QrCode } from "lucide-react";
 import { format } from "date-fns";
+
+interface InvoiceData {
+  invoiceNumber: string;
+  saleId: string;
+  date: string;
+  seller: { name: string; referralCode: string | null };
+  customer: { name: string; phone: string | null };
+  item: { name: string; category: string | null; quantity: number; unitPrice: string; totalAmount: string };
+  notes: string | null;
+  qrData: string;
+}
+
+function InvoiceDialog({ saleId, onClose }: { saleId: string; onClose: () => void }) {
+  const [invoice, setInvoice] = useState<InvoiceData | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchInvoice = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/shop/sales/${saleId}/invoice`, {
+        credentials: "include",
+      });
+      if (!res.ok) throw new Error("Invoice not found");
+      const data = await res.json() as InvoiceData;
+      setInvoice(data);
+    } catch {
+      setError("Failed to load invoice");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (!invoice && !loading && !error) {
+    fetchInvoice();
+  }
+
+  const qrUrl = invoice
+    ? `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(invoice.qrData)}`
+    : null;
+
+  const handlePrint = () => window.print();
+
+  return (
+    <DialogContent className="max-w-lg">
+      <DialogHeader>
+        <DialogTitle className="flex items-center gap-2">
+          <FileText className="h-5 w-5" />
+          Facture
+        </DialogTitle>
+      </DialogHeader>
+      {loading && <div className="text-center py-8 text-muted-foreground">Chargement...</div>}
+      {error && <div className="text-center py-8 text-destructive">{error}</div>}
+      {invoice && (
+        <div className="space-y-4" id="invoice-print-area">
+          <div className="flex justify-between items-start border-b pb-4">
+            <div>
+              <h2 className="text-xl font-bold">SAMER FLEXY DZ</h2>
+              <p className="text-sm text-muted-foreground">Facture #{invoice.invoiceNumber}</p>
+              <p className="text-sm text-muted-foreground">{format(new Date(invoice.date), "d MMM yyyy, HH:mm")}</p>
+            </div>
+            {qrUrl && (
+              <img src={qrUrl} alt="QR Code facture" className="w-20 h-20 rounded" />
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-4 text-sm">
+            <div>
+              <p className="font-semibold text-muted-foreground uppercase text-xs mb-1">Vendeur</p>
+              <p className="font-medium">{invoice.seller.name}</p>
+              {invoice.seller.referralCode && (
+                <p className="text-muted-foreground text-xs">Code: {invoice.seller.referralCode}</p>
+              )}
+            </div>
+            <div>
+              <p className="font-semibold text-muted-foreground uppercase text-xs mb-1">Client</p>
+              <p className="font-medium">{invoice.customer.name}</p>
+              {invoice.customer.phone && (
+                <p className="text-muted-foreground text-xs">{invoice.customer.phone}</p>
+              )}
+            </div>
+          </div>
+
+          <div className="rounded-lg border overflow-hidden text-sm">
+            <table className="w-full">
+              <thead className="bg-muted/50">
+                <tr>
+                  <th className="text-left p-3 font-medium">Article</th>
+                  <th className="text-right p-3 font-medium">Qté</th>
+                  <th className="text-right p-3 font-medium">Prix unit.</th>
+                  <th className="text-right p-3 font-medium">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr className="border-t">
+                  <td className="p-3">{invoice.item.name}</td>
+                  <td className="p-3 text-right">{invoice.item.quantity}</td>
+                  <td className="p-3 text-right font-mono">{invoice.item.unitPrice} DA</td>
+                  <td className="p-3 text-right font-mono font-bold">{invoice.item.totalAmount} DA</td>
+                </tr>
+              </tbody>
+              <tfoot className="bg-muted/30 border-t">
+                <tr>
+                  <td colSpan={3} className="p-3 font-bold text-right">TOTAL</td>
+                  <td className="p-3 text-right font-mono font-bold text-lg text-primary">{invoice.item.totalAmount} DA</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          {invoice.notes && (
+            <div className="text-sm">
+              <p className="font-semibold text-muted-foreground uppercase text-xs mb-1">Notes</p>
+              <p>{invoice.notes}</p>
+            </div>
+          )}
+
+          <div className="flex items-center gap-2 text-xs text-muted-foreground border-t pt-3">
+            <QrCode className="h-3 w-3" />
+            <span className="font-mono truncate">{invoice.qrData}</span>
+          </div>
+
+          <Button onClick={handlePrint} variant="outline" className="w-full gap-2">
+            <Printer className="h-4 w-4" />
+            Imprimer la facture
+          </Button>
+        </div>
+      )}
+    </DialogContent>
+  );
+}
 
 export default function ShopSalesPage() {
   const { data: salesData, refetch } = useListSales();
   const { data: inventoryData } = useListInventory({});
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
+  const [invoiceSaleId, setInvoiceSaleId] = useState<string | null>(null);
   const [form, setForm] = useState({ inventoryId: "", quantity: "1", customerName: "", customerPhone: "", notes: "" });
 
   const { mutate: create, isPending } = useCreateSale({
@@ -30,23 +163,27 @@ export default function ShopSalesPage() {
         const msg = err?.data?.message || "Erreur lors de la vente";
         toast({ title: "Erreur", description: msg, variant: "destructive" });
       },
-    }
+    },
   });
 
   const handleCreate = () => {
-    create({ data: {
-      inventoryId: form.inventoryId,
-      quantity: parseInt(form.quantity),
-      customerName: form.customerName || undefined,
-      customerPhone: form.customerPhone || undefined,
-      notes: form.notes || undefined,
-    }});
+    create({
+      data: {
+        inventoryId: form.inventoryId,
+        quantity: parseInt(form.quantity),
+        customerName: form.customerName || undefined,
+        customerPhone: form.customerPhone || undefined,
+        notes: form.notes || undefined,
+      },
+    });
   };
 
   const sales = salesData?.sales || [];
   const inventory = inventoryData?.items || [];
-  const selectedItem = inventory.find(i => i.id === form.inventoryId);
-  const estimatedTotal = selectedItem ? (parseFloat(selectedItem.sellPrice) * parseInt(form.quantity || "0")).toFixed(2) : "0.00";
+  const selectedItem = inventory.find((i) => i.id === form.inventoryId);
+  const estimatedTotal = selectedItem
+    ? (parseFloat(selectedItem.sellPrice) * parseInt(form.quantity || "0")).toFixed(2)
+    : "0.00";
   const totalRevenue = sales.reduce((sum, s) => sum + parseFloat(s.totalAmount), 0).toFixed(2);
 
   return (
@@ -71,22 +208,30 @@ export default function ShopSalesPage() {
               <div className="space-y-4 pt-2">
                 <div>
                   <Label>Produit</Label>
-                  <Select value={form.inventoryId} onValueChange={v => setForm(f => ({...f, inventoryId: v}))}>
+                  <Select value={form.inventoryId} onValueChange={(v) => setForm((f) => ({ ...f, inventoryId: v }))}>
                     <SelectTrigger className="mt-1">
                       <SelectValue placeholder="Sélectionner un produit..." />
                     </SelectTrigger>
                     <SelectContent>
-                      {inventory.filter(i => i.quantity > 0).map(item => (
-                        <SelectItem key={item.id} value={item.id}>
-                          {item.name} — {item.sellPrice} DA (stock: {item.quantity})
-                        </SelectItem>
-                      ))}
+                      {inventory
+                        .filter((i) => i.quantity > 0)
+                        .map((item) => (
+                          <SelectItem key={item.id} value={item.id}>
+                            {item.name} — {item.sellPrice} DA (stock: {item.quantity})
+                          </SelectItem>
+                        ))}
                     </SelectContent>
                   </Select>
                 </div>
                 <div>
                   <Label>Quantité</Label>
-                  <Input type="number" min="1" value={form.quantity} onChange={e => setForm(f => ({...f, quantity: e.target.value}))} className="mt-1" />
+                  <Input
+                    type="number"
+                    min="1"
+                    value={form.quantity}
+                    onChange={(e) => setForm((f) => ({ ...f, quantity: e.target.value }))}
+                    className="mt-1"
+                  />
                 </div>
                 {selectedItem && (
                   <Card className="p-4 bg-primary/5 border-primary/20">
@@ -99,18 +244,37 @@ export default function ShopSalesPage() {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <Label>Nom client (opt.)</Label>
-                    <Input value={form.customerName} onChange={e => setForm(f => ({...f, customerName: e.target.value}))} placeholder="Nom..." className="mt-1" />
+                    <Input
+                      value={form.customerName}
+                      onChange={(e) => setForm((f) => ({ ...f, customerName: e.target.value }))}
+                      placeholder="Nom..."
+                      className="mt-1"
+                    />
                   </div>
                   <div>
                     <Label>Tél. client (opt.)</Label>
-                    <Input value={form.customerPhone} onChange={e => setForm(f => ({...f, customerPhone: e.target.value}))} placeholder="05..." className="mt-1" />
+                    <Input
+                      value={form.customerPhone}
+                      onChange={(e) => setForm((f) => ({ ...f, customerPhone: e.target.value }))}
+                      placeholder="05..."
+                      className="mt-1"
+                    />
                   </div>
                 </div>
                 <div>
                   <Label>Notes (opt.)</Label>
-                  <Input value={form.notes} onChange={e => setForm(f => ({...f, notes: e.target.value}))} placeholder="Remarques..." className="mt-1" />
+                  <Input
+                    value={form.notes}
+                    onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
+                    placeholder="Remarques..."
+                    className="mt-1"
+                  />
                 </div>
-                <Button onClick={handleCreate} disabled={isPending || !form.inventoryId || !form.quantity} className="w-full">
+                <Button
+                  onClick={handleCreate}
+                  disabled={isPending || !form.inventoryId || !form.quantity}
+                  className="w-full"
+                >
                   {isPending ? "Enregistrement..." : "Valider la vente"}
                 </Button>
               </div>
@@ -180,11 +344,22 @@ export default function ShopSalesPage() {
                       </p>
                     </div>
                   </div>
-                  <div className="text-right">
-                    <p className="font-mono font-bold text-emerald-600">{sale.totalAmount} DA</p>
-                    {sale.customerPhone && (
-                      <p className="text-xs text-muted-foreground">{sale.customerPhone}</p>
-                    )}
+                  <div className="flex items-center gap-3">
+                    <div className="text-right">
+                      <p className="font-mono font-bold text-emerald-600">{sale.totalAmount} DA</p>
+                      {sale.customerPhone && <p className="text-xs text-muted-foreground">{sale.customerPhone}</p>}
+                    </div>
+                    <Dialog open={invoiceSaleId === sale.id} onOpenChange={(v) => setInvoiceSaleId(v ? sale.id : null)}>
+                      <DialogTrigger asChild>
+                        <Button variant="outline" size="sm" className="gap-1.5">
+                          <FileText className="h-3.5 w-3.5" />
+                          Facture
+                        </Button>
+                      </DialogTrigger>
+                      {invoiceSaleId === sale.id && (
+                        <InvoiceDialog saleId={sale.id} onClose={() => setInvoiceSaleId(null)} />
+                      )}
+                    </Dialog>
                   </div>
                 </div>
               </Card>

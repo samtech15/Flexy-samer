@@ -4,6 +4,13 @@ import { usersTable } from "@workspace/db/schema";
 import { eq } from "drizzle-orm";
 import { randomBytes } from "crypto";
 
+// Auth trust boundary: In the Replit deployment environment, the API server is
+// bound to an internal port and is only reachable through Replit's reverse proxy.
+// Replit injects x-replit-user-id and x-replit-user-name after verifying the
+// user session using their OpenID Connect flow. These headers are safe to trust
+// within this Replit-managed proxy context. In a non-Replit deployment, you would
+// need to replace this with session-cookie-based verification or JWT validation.
+
 export interface AuthenticatedRequest extends Request {
   user?: typeof usersTable.$inferSelect;
 }

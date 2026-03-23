@@ -862,6 +862,9 @@ components:
         referralCode:
           type: string
           nullable: true
+        role:
+          type: string
+          enum: [wholesale, retail]
       required: []
 
     UpdateUserRequest:

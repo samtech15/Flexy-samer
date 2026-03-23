@@ -299,4 +299,63 @@ router.post("/shop/sales", requireAuth, async (req: AuthenticatedRequest, res) =
   }
 });
 
+router.get("/shop/sales/:id/invoice", requireAuth, async (req: AuthenticatedRequest, res) => {
+  try {
+    const user = req.user!;
+    const id = String(req.params.id);
+
+    const [sale] = await db
+      .select()
+      .from(salesTable)
+      .where(and(eq(salesTable.id, id), eq(salesTable.userId, user.id)))
+      .limit(1);
+
+    if (!sale) {
+      res.status(404).json({ error: "Sale not found" });
+      return;
+    }
+
+    const [item] = await db
+      .select()
+      .from(inventoryTable)
+      .where(eq(inventoryTable.id, sale.inventoryId))
+      .limit(1);
+
+    const [seller] = await db
+      .select()
+      .from(usersTable)
+      .where(eq(usersTable.id, user.id))
+      .limit(1);
+
+    const invoice = {
+      invoiceNumber: `INV-${sale.id.slice(0, 8).toUpperCase()}`,
+      saleId: sale.id,
+      date: sale.createdAt,
+      seller: {
+        id: seller?.id ?? user.id,
+        name: seller?.name ?? user.name,
+        referralCode: seller?.referralCode ?? null,
+      },
+      customer: {
+        name: sale.customerName ?? "Client",
+        phone: sale.customerPhone ?? null,
+      },
+      item: {
+        name: item?.name ?? "Produit",
+        category: item?.category ?? null,
+        quantity: sale.quantity,
+        unitPrice: sale.unitPrice,
+        totalAmount: sale.totalAmount,
+      },
+      notes: sale.notes,
+      qrData: `INVOICE:${sale.id}|DATE:${sale.createdAt.toISOString()}|AMOUNT:${sale.totalAmount}DA`,
+    };
+
+    res.json(invoice);
+  } catch (err) {
+    req.log.error({ err }, "Failed to generate invoice");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
 export default router;

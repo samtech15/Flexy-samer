@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
 import { usersTable, flexyRechargesTable, transactionsTable, notificationsTable, commissionsTable } from "@workspace/db/schema";
-import { eq, desc, sum, gte, and } from "drizzle-orm";
+import { eq, desc, sum, gte, and, inArray } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import { requireAuth, type AuthenticatedRequest, getStaticCommissionRate } from "../lib/auth";
 
@@ -12,12 +12,21 @@ async function getMonthlyVolume(wholesaleId: string): Promise<number> {
   startOfMonth.setDate(1);
   startOfMonth.setHours(0, 0, 0, 0);
 
+  const retailUsers = await db
+    .select({ id: usersTable.id })
+    .from(usersTable)
+    .where(eq(usersTable.referredBy, wholesaleId));
+
+  if (retailUsers.length === 0) return 0;
+
+  const retailIds = retailUsers.map((u) => u.id);
+
   const [result] = await db
-    .select({ total: sum(commissionsTable.amount) })
-    .from(commissionsTable)
+    .select({ total: sum(transactionsTable.amount) })
+    .from(transactionsTable)
     .where(and(
-      eq(commissionsTable.wholesaleId, wholesaleId),
-      gte(commissionsTable.createdAt, startOfMonth),
+      inArray(transactionsTable.userId, retailIds),
+      gte(transactionsTable.createdAt, startOfMonth),
     ));
 
   return parseFloat(result.total ?? "0");

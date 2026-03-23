@@ -47,8 +47,11 @@ export interface UserListResponse {
   limit: number;
 }
 
+export type RegisterRequestRole = "wholesale" | "retail";
+
 export interface RegisterRequest {
   referralCode?: string | null;
+  role?: RegisterRequestRole;
 }
 
 export type UpdateUserRequestRole =
