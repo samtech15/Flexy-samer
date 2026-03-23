@@ -9,6 +9,7 @@ import gamesRouter from "./games";
 import shopRouter from "./shop";
 import commissionsRouter from "./commissions";
 import notificationsRouter from "./notifications";
+import adminRouter from "./admin";
 
 const router: IRouter = Router();
 
@@ -22,5 +23,6 @@ router.use(gamesRouter);
 router.use(shopRouter);
 router.use(commissionsRouter);
 router.use(notificationsRouter);
+router.use(adminRouter);
 
 export default router;
