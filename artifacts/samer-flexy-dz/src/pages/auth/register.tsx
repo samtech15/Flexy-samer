@@ -26,13 +26,13 @@ export default function RegisterPage() {
   const { mutate: register, isPending } = useRegister({
     mutation: {
       onSuccess: () => {
-        toast({ title: "Registration complete", description: "Welcome to Samer Flexy DZ!" });
+        toast({ title: "تم التسجيل بنجاح", description: "مرحباً بك في سامر فليكسي DZ!" });
         setLocation("/");
       },
       onError: (error) => {
         toast({
-          title: "Registration failed",
-          description: error.data?.message || "An error occurred",
+          title: "فشل التسجيل",
+          description: error.data?.message || "حدث خطأ ما",
           variant: "destructive",
         });
       },
@@ -60,13 +60,13 @@ export default function RegisterPage() {
       >
         <Card className="w-full max-w-lg p-8 relative z-10 glass-card shadow-2xl">
           <div className="text-center mb-8">
-            <h1 className="text-3xl font-display font-bold">Complete your Profile</h1>
-            <p className="text-muted-foreground mt-2">Almost there! Tell us how you'll use the platform.</p>
+            <h1 className="text-3xl font-display font-bold">أكمل ملفك الشخصي</h1>
+            <p className="text-muted-foreground mt-2">خطوة أخيرة! أخبرنا كيف ستستخدم المنصة.</p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="space-y-4">
-              <Label className="text-base">Choose Account Type</Label>
+              <Label className="text-base">اختر نوع الحساب</Label>
               <div className="grid grid-cols-2 gap-4">
                 <button
                   type="button"
@@ -78,8 +78,8 @@ export default function RegisterPage() {
                   }`}
                 >
                   <UserCircle2 className="h-8 w-8" />
-                  <div className="font-semibold">Retail User</div>
-                  <div className="text-xs text-center opacity-80">Buy services for yourself</div>
+                  <div className="font-semibold">بائع تجزئة</div>
+                  <div className="text-xs text-center opacity-80">اشتر الخدمات لنفسك</div>
                 </button>
 
                 <button
@@ -92,23 +92,23 @@ export default function RegisterPage() {
                   }`}
                 >
                   <Store className="h-8 w-8" />
-                  <div className="font-semibold">Wholesale / Shop</div>
-                  <div className="text-xs text-center opacity-80">Sell to others & earn commission</div>
+                  <div className="font-semibold">بائع جملة / متجر</div>
+                  <div className="text-xs text-center opacity-80">بع للآخرين واربح عمولة</div>
                 </button>
               </div>
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="referralCode">Referral Code (Optional)</Label>
+              <Label htmlFor="referralCode">رمز الإحالة (اختياري)</Label>
               <Input
                 id="referralCode"
                 value={referralCode}
                 onChange={(e) => setReferralCode(e.target.value)}
-                placeholder="Enter code if you were invited"
+                placeholder="أدخل الرمز إذا دعاك أحد"
                 className="h-12 text-lg"
               />
               <p className="text-xs text-muted-foreground">
-                If a wholesale seller invited you, enter their code to link your accounts.
+                إذا دعاك بائع جملة، أدخل رمزه لربط حساباتكما.
               </p>
             </div>
 
@@ -117,7 +117,7 @@ export default function RegisterPage() {
               className="w-full h-12 text-lg mt-4 shadow-lg shadow-primary/20"
               disabled={isPending}
             >
-              {isPending ? "Creating Account..." : "Complete Registration"}
+              {isPending ? "جارٍ إنشاء الحساب..." : "إتمام التسجيل"}
             </Button>
           </form>
         </Card>

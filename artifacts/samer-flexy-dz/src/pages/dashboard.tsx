@@ -1,8 +1,9 @@
 import { useGetDashboardStats } from "@workspace/api-client-react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Card } from "@/components/ui/card";
-import { Wallet, ArrowUpRight, ArrowDownRight, Activity, Users, CreditCard } from "lucide-react";
+import { Wallet, ArrowUpRight, Activity, Users, CreditCard } from "lucide-react";
 import { format } from "date-fns";
+import { arDZ } from "date-fns/locale";
 import { 
   BarChart, 
   Bar, 
@@ -15,31 +16,42 @@ import {
 import { motion } from "framer-motion";
 import { useAuth } from "@/hooks/use-auth";
 
+const MONTH_NAMES = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+
+const TX_TYPES: Record<string, string> = {
+  wallet_topup: "شحن المحفظة",
+  flexy_recharge: "شحن فليكسي",
+  iptv_purchase: "اشتراك IPTV",
+  game_topup: "شحن لعبة",
+  shop_sale: "بيع متجر",
+  commission_credit: "عمولة",
+};
+
 export default function DashboardPage() {
   const { data: stats, isLoading } = useGetDashboardStats();
   const { user } = useAuth();
 
   if (isLoading) {
-    return <AppLayout><div className="animate-pulse flex space-x-4">Loading stats...</div></AppLayout>;
+    return <AppLayout><div className="animate-pulse flex space-x-4 p-8 text-muted-foreground">جارٍ التحميل...</div></AppLayout>;
   }
 
   const chartData = stats?.monthlyData || [
-    { month: 'Jan', amount: 4000 },
-    { month: 'Feb', amount: 3000 },
-    { month: 'Mar', amount: 2000 },
-    { month: 'Apr', amount: 2780 },
-    { month: 'May', amount: 1890 },
-    { month: 'Jun', amount: 2390 },
+    { month: "يناير", amount: 4000 },
+    { month: "فبراير", amount: 3000 },
+    { month: "مارس", amount: 2000 },
+    { month: "أبريل", amount: 2780 },
+    { month: "مايو", amount: 1890 },
+    { month: "يونيو", amount: 2390 },
   ];
 
   const statCards = [
-    { title: "Total Balance", value: `${stats?.totalBalance || "0.00"} DA`, icon: Wallet, color: "text-emerald-500", bg: "bg-emerald-500/10" },
-    { title: "Transactions", value: stats?.totalTransactions || 0, icon: Activity, color: "text-blue-500", bg: "bg-blue-500/10" },
+    { title: "الرصيد الكلي", value: `${stats?.totalBalance || "0.00"} DA`, icon: Wallet, color: "text-emerald-500", bg: "bg-emerald-500/10" },
+    { title: "المعاملات", value: stats?.totalTransactions || 0, icon: Activity, color: "text-blue-500", bg: "bg-blue-500/10" },
     ...(user?.role === "admin" || user?.role === "wholesale" 
-      ? [{ title: "Commissions", value: `${stats?.totalCommissions || "0.00"} DA`, icon: ArrowUpRight, color: "text-purple-500", bg: "bg-purple-500/10" }] 
+      ? [{ title: "العمولات", value: `${stats?.totalCommissions || "0.00"} DA`, icon: ArrowUpRight, color: "text-purple-500", bg: "bg-purple-500/10" }] 
       : []),
     ...(user?.role === "admin" 
-      ? [{ title: "Total Users", value: stats?.totalUsers || 0, icon: Users, color: "text-orange-500", bg: "bg-orange-500/10" }] 
+      ? [{ title: "إجمالي المستخدمين", value: stats?.totalUsers || 0, icon: Users, color: "text-orange-500", bg: "bg-orange-500/10" }] 
       : [])
   ];
 
@@ -47,8 +59,8 @@ export default function DashboardPage() {
     <AppLayout>
       <div className="space-y-8">
         <div>
-          <h1 className="text-3xl font-display font-bold">Welcome back, {user?.name?.split(' ')[0]} 👋</h1>
-          <p className="text-muted-foreground mt-1">Here's what's happening with your business today.</p>
+          <h1 className="text-3xl font-display font-bold">أهلاً، {user?.name?.split(' ')[0]} 👋</h1>
+          <p className="text-muted-foreground mt-1">إليك ملخص نشاط عملك اليوم.</p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -78,7 +90,7 @@ export default function DashboardPage() {
           <Card className="lg:col-span-2 p-6 border-border/50 shadow-md">
             <h3 className="text-lg font-bold mb-6 flex items-center gap-2">
               <Activity className="h-5 w-5 text-primary" />
-              Transaction Volume
+              حجم المعاملات الشهري
             </h3>
             <div className="h-[300px] w-full">
               <ResponsiveContainer width="100%" height="100%">
@@ -110,7 +122,7 @@ export default function DashboardPage() {
             <div className="p-6 border-b border-border/50 bg-muted/20">
               <h3 className="text-lg font-bold flex items-center gap-2">
                 <CreditCard className="h-5 w-5 text-primary" />
-                Recent Activity
+                آخر المعاملات
               </h3>
             </div>
             <div className="p-0 flex-1 overflow-auto max-h-[300px]">
@@ -119,9 +131,9 @@ export default function DashboardPage() {
                   {stats.recentTransactions.map((tx) => (
                     <div key={tx.id} className="p-4 flex items-center justify-between hover:bg-muted/10 transition-colors">
                       <div>
-                        <p className="font-medium text-sm capitalize">{tx.type.replace('_', ' ')}</p>
+                        <p className="font-medium text-sm">{TX_TYPES[tx.type] || tx.type}</p>
                         <p className="text-xs text-muted-foreground mt-0.5">
-                          {format(new Date(tx.createdAt), "MMM d, h:mm a")}
+                          {format(new Date(tx.createdAt), "d MMM، h:mm a", { locale: arDZ })}
                         </p>
                       </div>
                       <div className={`font-mono font-semibold text-sm ${
@@ -134,7 +146,7 @@ export default function DashboardPage() {
                 </div>
               ) : (
                 <div className="h-full flex items-center justify-center text-muted-foreground text-sm p-6 text-center">
-                  No recent transactions found.
+                  لا توجد معاملات حديثة.
                 </div>
               )}
             </div>

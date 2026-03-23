@@ -6,8 +6,15 @@ import { useListIptvProducts, usePurchaseIptv, useListIptvSubscriptions } from "
 import { useToast } from "@/hooks/use-toast";
 import { Tv, MonitorPlay, Calendar, Key } from "lucide-react";
 import { format } from "date-fns";
+import { arDZ } from "date-fns/locale";
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetWalletBalanceQueryKey } from "@workspace/api-client-react";
+
+const DURATION_LABELS: Record<string, string> = {
+  "1month": "شهر واحد",
+  "3months": "3 أشهر",
+  "12months": "12 شهراً",
+};
 
 export default function IptvPage() {
   const { toast } = useToast();
@@ -20,14 +27,14 @@ export default function IptvPage() {
     mutation: {
       onSuccess: (data) => {
         toast({ 
-          title: "Subscription Purchased!", 
-          description: `Your code: ${data.code}` 
+          title: "تم شراء الاشتراك!", 
+          description: `رمزك: ${data.code}` 
         });
         refetchSubs();
         queryClient.invalidateQueries({ queryKey: getGetWalletBalanceQueryKey() });
       },
       onError: (err) => {
-        toast({ title: "Purchase failed", description: err.data?.message || "Error", variant: "destructive" });
+        toast({ title: "فشل الشراء", description: err.data?.message || "حدث خطأ", variant: "destructive" });
       }
     }
   });
@@ -38,9 +45,9 @@ export default function IptvPage() {
         <div>
           <h1 className="text-3xl font-display font-bold flex items-center gap-3">
             <Tv className="h-8 w-8 text-primary" />
-            IPTV Subscriptions
+            اشتراكات IPTV
           </h1>
-          <p className="text-muted-foreground mt-2">Premium IPTV servers with 4K channels and VODs.</p>
+          <p className="text-muted-foreground mt-2">خوادم IPTV عالية الجودة بدقة 4K وآلاف القنوات.</p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -53,7 +60,7 @@ export default function IptvPage() {
               </div>
               
               <Badge variant="outline" className="w-fit mb-4 border-primary/30 text-primary bg-primary/5">
-                {product.duration.replace('months', ' Months').replace('1month', '1 Month')}
+                {DURATION_LABELS[product.duration] || product.duration}
               </Badge>
               
               <h3 className="text-2xl font-bold font-display z-10">{product.name}</h3>
@@ -67,28 +74,28 @@ export default function IptvPage() {
                 disabled={isPending}
                 className="mt-auto w-full group-hover:bg-primary/90 z-10"
               >
-                Purchase Now
+                اشترِ الآن
               </Button>
             </Card>
           ))}
         </div>
 
         <div className="mt-12">
-          <h2 className="text-2xl font-display font-bold mb-6">My Subscriptions</h2>
+          <h2 className="text-2xl font-display font-bold mb-6">اشتراكاتي</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {subsData?.subscriptions?.length ? subsData.subscriptions.map(sub => (
               <Card key={sub.id} className="p-5 border-l-4 border-l-primary flex items-center justify-between">
                 <div>
                   <h4 className="font-bold">{sub.product?.name}</h4>
                   <div className="flex items-center gap-4 mt-2 text-sm text-muted-foreground">
-                    <span className="flex items-center gap-1"><Calendar className="w-4 h-4" /> {format(new Date(sub.createdAt), "MMM d, yyyy")}</span>
+                    <span className="flex items-center gap-1"><Calendar className="w-4 h-4" /> {format(new Date(sub.createdAt), "d MMM yyyy", { locale: arDZ })}</span>
                     <span className="flex items-center gap-1 text-foreground font-mono bg-muted px-2 py-0.5 rounded"><Key className="w-3 h-3" /> {sub.code}</span>
                   </div>
                 </div>
               </Card>
             )) : (
               <div className="col-span-full p-8 text-center text-muted-foreground bg-muted/20 rounded-xl border border-dashed">
-                You haven't purchased any IPTV subscriptions yet.
+                لم تشترِ أي اشتراك IPTV بعد.
               </div>
             )}
           </div>

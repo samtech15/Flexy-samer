@@ -18,9 +18,9 @@ const CATEGORY_ICONS: Record<string, LucideIcon> = {
 };
 
 const CATEGORY_LABELS: Record<string, string> = {
-  phones: "Téléphones",
-  accessories: "Accessoires",
-  spare_parts: "Pièces détachées",
+  phones: "هواتف",
+  accessories: "ملحقات",
+  spare_parts: "قطع غيار",
 };
 
 export default function ShopInventoryPage() {
@@ -33,18 +33,18 @@ export default function ShopInventoryPage() {
   const { mutate: create, isPending } = useCreateInventoryItem({
     mutation: {
       onSuccess: () => {
-        toast({ title: "Article ajouté", description: `${form.name} ajouté à l'inventaire` });
+        toast({ title: "تمت إضافة المنتج", description: `تم إضافة ${form.name} إلى المخزون` });
         setOpen(false);
         setForm({ name: "", category: "phones", quantity: "", buyPrice: "", sellPrice: "", description: "" });
         refetch();
       },
-      onError: () => toast({ title: "Erreur", description: "Échec de l'ajout", variant: "destructive" }),
+      onError: () => toast({ title: "خطأ", description: "فشل إضافة المنتج", variant: "destructive" }),
     }
   });
 
   const { mutate: update } = useUpdateInventoryItem({
     mutation: {
-      onSuccess: () => { toast({ title: "Article mis à jour" }); refetch(); },
+      onSuccess: () => { toast({ title: "تم تحديث المنتج" }); refetch(); },
     }
   });
 
@@ -66,58 +66,58 @@ export default function ShopInventoryPage() {
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold">Inventaire</h1>
-            <p className="text-muted-foreground mt-1">Gérez votre stock de produits</p>
+            <h1 className="text-3xl font-bold">المخزون</h1>
+            <p className="text-muted-foreground mt-1">إدارة مخزون منتجاتك</p>
           </div>
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
               <Button className="gap-2">
                 <Plus className="h-4 w-4" />
-                Ajouter un article
+                إضافة منتج
               </Button>
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
-                <DialogTitle>Nouvel article</DialogTitle>
+                <DialogTitle>منتج جديد</DialogTitle>
               </DialogHeader>
               <div className="space-y-4 pt-2">
                 <div>
-                  <Label>Nom</Label>
-                  <Input value={form.name} onChange={e => setForm(f => ({...f, name: e.target.value}))} placeholder="Ex: Samsung Galaxy A15" className="mt-1" />
+                  <Label>الاسم</Label>
+                  <Input value={form.name} onChange={e => setForm(f => ({...f, name: e.target.value}))} placeholder="مثال: Samsung Galaxy A15" className="mt-1" />
                 </div>
                 <div>
-                  <Label>Catégorie</Label>
+                  <Label>الفئة</Label>
                   <Select value={form.category} onValueChange={v => setForm(f => ({...f, category: v}))}>
                     <SelectTrigger className="mt-1">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="phones">Téléphones</SelectItem>
-                      <SelectItem value="accessories">Accessoires</SelectItem>
-                      <SelectItem value="spare_parts">Pièces détachées</SelectItem>
+                      <SelectItem value="phones">هواتف</SelectItem>
+                      <SelectItem value="accessories">ملحقات</SelectItem>
+                      <SelectItem value="spare_parts">قطع غيار</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <Label>Quantité</Label>
-                    <Input type="number" value={form.quantity} onChange={e => setForm(f => ({...f, quantity: e.target.value}))} placeholder="0" className="mt-1" />
+                    <Label>الكمية</Label>
+                    <Input type="number" value={form.quantity} onChange={e => setForm(f => ({...f, quantity: e.target.value}))} placeholder="0" className="mt-1" dir="ltr" />
                   </div>
                   <div>
-                    <Label>Prix d'achat (DA)</Label>
-                    <Input type="number" value={form.buyPrice} onChange={e => setForm(f => ({...f, buyPrice: e.target.value}))} placeholder="0.00" className="mt-1" />
+                    <Label>سعر الشراء (DA)</Label>
+                    <Input type="number" value={form.buyPrice} onChange={e => setForm(f => ({...f, buyPrice: e.target.value}))} placeholder="0.00" className="mt-1" dir="ltr" />
                   </div>
                 </div>
                 <div>
-                  <Label>Prix de vente (DA)</Label>
-                  <Input type="number" value={form.sellPrice} onChange={e => setForm(f => ({...f, sellPrice: e.target.value}))} placeholder="0.00" className="mt-1" />
+                  <Label>سعر البيع (DA)</Label>
+                  <Input type="number" value={form.sellPrice} onChange={e => setForm(f => ({...f, sellPrice: e.target.value}))} placeholder="0.00" className="mt-1" dir="ltr" />
                 </div>
                 <div>
-                  <Label>Description (optionnel)</Label>
-                  <Input value={form.description} onChange={e => setForm(f => ({...f, description: e.target.value}))} placeholder="Détails..." className="mt-1" />
+                  <Label>الوصف (اختياري)</Label>
+                  <Input value={form.description} onChange={e => setForm(f => ({...f, description: e.target.value}))} placeholder="تفاصيل..." className="mt-1" />
                 </div>
                 <Button onClick={handleCreate} disabled={isPending || !form.name || !form.quantity || !form.sellPrice} className="w-full">
-                  {isPending ? "Ajout..." : "Ajouter l'article"}
+                  {isPending ? "جارٍ الإضافة..." : "إضافة المنتج"}
                 </Button>
               </div>
             </DialogContent>
@@ -133,7 +133,7 @@ export default function ShopInventoryPage() {
               onClick={() => setSelectedCategory(cat)}
               className="gap-2"
             >
-              {cat ? CATEGORY_LABELS[cat] : "Tous"}
+              {cat ? CATEGORY_LABELS[cat] : "الكل"}
             </Button>
           ))}
         </div>
@@ -141,8 +141,8 @@ export default function ShopInventoryPage() {
         {items.length === 0 ? (
           <Card className="p-12 text-center">
             <Package className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-            <h3 className="text-lg font-semibold">Aucun article</h3>
-            <p className="text-muted-foreground mt-1">Ajoutez des articles à votre inventaire</p>
+            <h3 className="text-lg font-semibold">لا توجد منتجات</h3>
+            <p className="text-muted-foreground mt-1">أضف منتجات إلى مخزونك</p>
           </Card>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -162,17 +162,17 @@ export default function ShopInventoryPage() {
                       </div>
                     </div>
                     <Badge variant={isLowStock ? "destructive" : "secondary"} className="text-xs">
-                      {isLowStock && <AlertCircle className="h-3 w-3 mr-1" />}
-                      {item.quantity} en stock
+                      {isLowStock && <AlertCircle className="h-3 w-3 ml-1" />}
+                      {item.quantity} في المخزن
                     </Badge>
                   </div>
                   <div className="grid grid-cols-2 gap-2 text-sm mt-3 pt-3 border-t border-border/50">
                     <div>
-                      <p className="text-xs text-muted-foreground">Prix d'achat</p>
+                      <p className="text-xs text-muted-foreground">سعر الشراء</p>
                       <p className="font-mono font-semibold">{item.buyPrice} DA</p>
                     </div>
                     <div>
-                      <p className="text-xs text-muted-foreground">Prix de vente</p>
+                      <p className="text-xs text-muted-foreground">سعر البيع</p>
                       <p className="font-mono font-semibold text-emerald-600">{item.sellPrice} DA</p>
                     </div>
                   </div>

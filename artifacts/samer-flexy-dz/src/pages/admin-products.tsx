@@ -38,48 +38,48 @@ export default function AdminProductsPage() {
 
   const { mutate: createIptv } = useCreateIptvProduct({
     mutation: {
-      onSuccess: () => { toast({ title: "Produit IPTV créé" }); refetchIptv(); setIptvDialogOpen(false); setIptvForm({ name: "", duration: "1month", price: "" }); },
-      onError: () => { toast({ title: "Erreur", description: "Échec de la création", variant: "destructive" }); },
+      onSuccess: () => { toast({ title: "تم إنشاء منتج IPTV" }); refetchIptv(); setIptvDialogOpen(false); setIptvForm({ name: "", duration: "1month", price: "" }); },
+      onError: () => { toast({ title: "خطأ", description: "فشل الإنشاء", variant: "destructive" }); },
     },
   });
 
   const { mutate: updateIptv } = useUpdateIptvProduct({
     mutation: {
-      onSuccess: () => { toast({ title: "Produit IPTV mis à jour" }); refetchIptv(); setIptvDialogOpen(false); setEditIptvId(null); },
-      onError: () => { toast({ title: "Erreur", description: "Échec de la mise à jour", variant: "destructive" }); },
+      onSuccess: () => { toast({ title: "تم تحديث منتج IPTV" }); refetchIptv(); setIptvDialogOpen(false); setEditIptvId(null); },
+      onError: () => { toast({ title: "خطأ", description: "فشل التحديث", variant: "destructive" }); },
     },
   });
 
   const { mutate: deleteIptv } = useDeleteIptvProduct({
     mutation: {
-      onSuccess: () => { toast({ title: "Produit IPTV supprimé" }); refetchIptv(); },
+      onSuccess: () => { toast({ title: "تم حذف منتج IPTV" }); refetchIptv(); },
     },
   });
 
   const { mutate: createGame } = useCreateGameProduct({
     mutation: {
-      onSuccess: () => { toast({ title: "Produit jeu créé" }); refetchGames(); setGameDialogOpen(false); setGameForm({ name: "", game: "freefire", price: "", description: "" }); },
-      onError: () => { toast({ title: "Erreur", description: "Échec de la création", variant: "destructive" }); },
+      onSuccess: () => { toast({ title: "تم إنشاء منتج اللعبة" }); refetchGames(); setGameDialogOpen(false); setGameForm({ name: "", game: "freefire", price: "", description: "" }); },
+      onError: () => { toast({ title: "خطأ", description: "فشل الإنشاء", variant: "destructive" }); },
     },
   });
 
   const { mutate: updateGame } = useUpdateGameProduct({
     mutation: {
-      onSuccess: () => { toast({ title: "Produit jeu mis à jour" }); refetchGames(); setGameDialogOpen(false); setEditGameId(null); },
-      onError: () => { toast({ title: "Erreur", description: "Échec de la mise à jour", variant: "destructive" }); },
+      onSuccess: () => { toast({ title: "تم تحديث منتج اللعبة" }); refetchGames(); setGameDialogOpen(false); setEditGameId(null); },
+      onError: () => { toast({ title: "خطأ", description: "فشل التحديث", variant: "destructive" }); },
     },
   });
 
   const { mutate: deleteGame } = useDeleteGameProduct({
     mutation: {
-      onSuccess: () => { toast({ title: "Produit jeu supprimé" }); refetchGames(); },
+      onSuccess: () => { toast({ title: "تم حذف منتج اللعبة" }); refetchGames(); },
     },
   });
 
   if (!user || user.role !== "admin") {
     return (
       <AppLayout>
-        <div className="text-center py-16 text-muted-foreground">Accès refusé — Admin uniquement</div>
+        <div className="text-center py-16 text-muted-foreground">الوصول مرفوض — للمشرفين فقط</div>
       </AppLayout>
     );
   }
@@ -88,17 +88,17 @@ export default function AdminProductsPage() {
   const gameProducts = gamesData?.products ?? [];
 
   const durationLabel = (d: string) => {
-    if (d === "1month") return "1 mois";
-    if (d === "3months") return "3 mois";
-    return "12 mois";
+    if (d === "1month") return "شهر واحد";
+    if (d === "3months") return "3 أشهر";
+    return "12 شهراً";
   };
 
-  const gameLabel = (g: string) => ({ freefire: "Free Fire", pubg: "PUBG", steam: "Steam" }[g] ?? g);
+  const gameLabel = (g: string) => ({ freefire: "فري فاير", pubg: "PUBG", steam: "ستيم" }[g] ?? g);
 
   const handleIptvSave = () => {
     const price = parseFloat(iptvForm.price);
     if (!iptvForm.name || isNaN(price) || price <= 0) {
-      toast({ title: "Remplissez tous les champs obligatoires", variant: "destructive" });
+      toast({ title: "يرجى ملء جميع الحقول المطلوبة", variant: "destructive" });
       return;
     }
     if (editIptvId) {
@@ -111,7 +111,7 @@ export default function AdminProductsPage() {
   const handleGameSave = () => {
     const price = parseFloat(gameForm.price);
     if (!gameForm.name || isNaN(price) || price <= 0) {
-      toast({ title: "Remplissez tous les champs obligatoires", variant: "destructive" });
+      toast({ title: "يرجى ملء جميع الحقول المطلوبة", variant: "destructive" });
       return;
     }
     if (editGameId) {
@@ -127,8 +127,8 @@ export default function AdminProductsPage() {
         <div className="flex items-center gap-3">
           <PackageSearch className="h-7 w-7 text-primary" />
           <div>
-            <h1 className="text-2xl font-bold">Gérer les Produits</h1>
-            <p className="text-muted-foreground text-sm">Catalogue IPTV et jeux</p>
+            <h1 className="text-2xl font-bold">إدارة المنتجات</h1>
+            <p className="text-muted-foreground text-sm">كتالوج IPTV والألعاب</p>
           </div>
         </div>
 
@@ -138,7 +138,7 @@ export default function AdminProductsPage() {
               <Tv className="h-4 w-4" /> IPTV
             </TabsTrigger>
             <TabsTrigger value="games" className="flex items-center gap-1.5">
-              <Gamepad2 className="h-4 w-4" /> Jeux
+              <Gamepad2 className="h-4 w-4" /> الألعاب
             </TabsTrigger>
           </TabsList>
 
@@ -147,43 +147,43 @@ export default function AdminProductsPage() {
               <Dialog open={iptvDialogOpen} onOpenChange={(open) => { setIptvDialogOpen(open); if (!open) { setEditIptvId(null); setIptvForm({ name: "", duration: "1month", price: "" }); } }}>
                 <DialogTrigger asChild>
                   <Button size="sm" className="flex items-center gap-1.5">
-                    <Plus className="h-4 w-4" /> Nouveau produit IPTV
+                    <Plus className="h-4 w-4" /> منتج IPTV جديد
                   </Button>
                 </DialogTrigger>
                 <DialogContent>
                   <DialogHeader>
-                    <DialogTitle>{editIptvId ? "Modifier produit IPTV" : "Nouveau produit IPTV"}</DialogTitle>
+                    <DialogTitle>{editIptvId ? "تعديل منتج IPTV" : "منتج IPTV جديد"}</DialogTitle>
                   </DialogHeader>
                   <div className="space-y-4">
                     <div>
-                      <Label>Nom</Label>
+                      <Label>الاسم</Label>
                       <Input value={iptvForm.name} onChange={(e) => setIptvForm((f) => ({ ...f, name: e.target.value }))} placeholder="IPTV Premium..." />
                     </div>
                     {!editIptvId && (
                       <div>
-                        <Label>Durée</Label>
+                        <Label>المدة</Label>
                         <Select value={iptvForm.duration} onValueChange={(v) => setIptvForm((f) => ({ ...f, duration: v as typeof iptvForm.duration }))}>
                           <SelectTrigger><SelectValue /></SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="1month">1 mois</SelectItem>
-                            <SelectItem value="3months">3 mois</SelectItem>
-                            <SelectItem value="12months">12 mois</SelectItem>
+                            <SelectItem value="1month">شهر واحد</SelectItem>
+                            <SelectItem value="3months">3 أشهر</SelectItem>
+                            <SelectItem value="12months">12 شهراً</SelectItem>
                           </SelectContent>
                         </Select>
                       </div>
                     )}
                     <div>
-                      <Label>Prix (DA)</Label>
-                      <Input type="number" min="0" step="0.01" value={iptvForm.price} onChange={(e) => setIptvForm((f) => ({ ...f, price: e.target.value }))} placeholder="500.00" />
+                      <Label>السعر (DA)</Label>
+                      <Input type="number" min="0" step="0.01" value={iptvForm.price} onChange={(e) => setIptvForm((f) => ({ ...f, price: e.target.value }))} placeholder="500.00" dir="ltr" />
                     </div>
-                    <Button onClick={handleIptvSave} className="w-full">{editIptvId ? "Enregistrer" : "Créer"}</Button>
+                    <Button onClick={handleIptvSave} className="w-full">{editIptvId ? "حفظ" : "إنشاء"}</Button>
                   </div>
                 </DialogContent>
               </Dialog>
             </div>
 
             {iptvProducts.length === 0 ? (
-              <div className="text-center py-12 text-muted-foreground">Aucun produit IPTV</div>
+              <div className="text-center py-12 text-muted-foreground">لا توجد منتجات IPTV</div>
             ) : (
               <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
                 {iptvProducts.map((p) => (
@@ -207,7 +207,7 @@ export default function AdminProductsPage() {
                             setIptvDialogOpen(true);
                           }}
                         >
-                          <Pencil className="h-3.5 w-3.5 mr-1" /> Modifier
+                          <Pencil className="h-3.5 w-3.5 ml-1" /> تعديل
                         </Button>
                         <Button size="sm" variant="destructive" onClick={() => deleteIptv({ id: p.id })}>
                           <Trash2 className="h-3.5 w-3.5" />
@@ -225,47 +225,47 @@ export default function AdminProductsPage() {
               <Dialog open={gameDialogOpen} onOpenChange={(open) => { setGameDialogOpen(open); if (!open) { setEditGameId(null); setGameForm({ name: "", game: "freefire", price: "", description: "" }); } }}>
                 <DialogTrigger asChild>
                   <Button size="sm" className="flex items-center gap-1.5">
-                    <Plus className="h-4 w-4" /> Nouveau produit jeu
+                    <Plus className="h-4 w-4" /> منتج لعبة جديد
                   </Button>
                 </DialogTrigger>
                 <DialogContent>
                   <DialogHeader>
-                    <DialogTitle>{editGameId ? "Modifier produit jeu" : "Nouveau produit jeu"}</DialogTitle>
+                    <DialogTitle>{editGameId ? "تعديل منتج اللعبة" : "منتج لعبة جديد"}</DialogTitle>
                   </DialogHeader>
                   <div className="space-y-4">
                     <div>
-                      <Label>Nom</Label>
-                      <Input value={gameForm.name} onChange={(e) => setGameForm((f) => ({ ...f, name: e.target.value }))} placeholder="100 Diamonds..." />
+                      <Label>الاسم</Label>
+                      <Input value={gameForm.name} onChange={(e) => setGameForm((f) => ({ ...f, name: e.target.value }))} placeholder="100 ماسة..." />
                     </div>
                     {!editGameId && (
                       <div>
-                        <Label>Jeu</Label>
+                        <Label>اللعبة</Label>
                         <Select value={gameForm.game} onValueChange={(v) => setGameForm((f) => ({ ...f, game: v as typeof gameForm.game }))}>
                           <SelectTrigger><SelectValue /></SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="freefire">Free Fire</SelectItem>
+                            <SelectItem value="freefire">فري فاير</SelectItem>
                             <SelectItem value="pubg">PUBG</SelectItem>
-                            <SelectItem value="steam">Steam</SelectItem>
+                            <SelectItem value="steam">ستيم</SelectItem>
                           </SelectContent>
                         </Select>
                       </div>
                     )}
                     <div>
-                      <Label>Prix (DA)</Label>
-                      <Input type="number" min="0" step="0.01" value={gameForm.price} onChange={(e) => setGameForm((f) => ({ ...f, price: e.target.value }))} placeholder="200.00" />
+                      <Label>السعر (DA)</Label>
+                      <Input type="number" min="0" step="0.01" value={gameForm.price} onChange={(e) => setGameForm((f) => ({ ...f, price: e.target.value }))} placeholder="200.00" dir="ltr" />
                     </div>
                     <div>
-                      <Label>Description (optionnel)</Label>
+                      <Label>الوصف (اختياري)</Label>
                       <Input value={gameForm.description} onChange={(e) => setGameForm((f) => ({ ...f, description: e.target.value }))} placeholder="..." />
                     </div>
-                    <Button onClick={handleGameSave} className="w-full">{editGameId ? "Enregistrer" : "Créer"}</Button>
+                    <Button onClick={handleGameSave} className="w-full">{editGameId ? "حفظ" : "إنشاء"}</Button>
                   </div>
                 </DialogContent>
               </Dialog>
             </div>
 
             {gameProducts.length === 0 ? (
-              <div className="text-center py-12 text-muted-foreground">Aucun produit jeu</div>
+              <div className="text-center py-12 text-muted-foreground">لا توجد منتجات ألعاب</div>
             ) : (
               <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
                 {gameProducts.map((p) => (
@@ -290,7 +290,7 @@ export default function AdminProductsPage() {
                             setGameDialogOpen(true);
                           }}
                         >
-                          <Pencil className="h-3.5 w-3.5 mr-1" /> Modifier
+                          <Pencil className="h-3.5 w-3.5 ml-1" /> تعديل
                         </Button>
                         <Button size="sm" variant="destructive" onClick={() => deleteGame({ id: p.id })}>
                           <Trash2 className="h-3.5 w-3.5" />

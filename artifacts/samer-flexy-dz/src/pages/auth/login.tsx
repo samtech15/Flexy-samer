@@ -20,20 +20,17 @@ export default function LoginPage() {
   }, [isAuthenticated, isLoading, user, setLocation]);
 
   const handleLogin = () => {
-    // For Replit Auth, we navigate to the auth endpoint
     window.location.href = "/api/auth/login";
   };
 
   return (
     <div className="min-h-screen w-full flex items-center justify-center relative overflow-hidden bg-background">
-      {/* Background Image */}
       <img 
         src={`${import.meta.env.BASE_URL}images/auth-bg.png`}
-        alt="Background"
+        alt="خلفية"
         className="absolute inset-0 w-full h-full object-cover opacity-20 dark:opacity-40"
       />
       
-      {/* Decorative blobs */}
       <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-primary/20 rounded-full blur-3xl mix-blend-screen animate-pulse" />
       <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-blue-500/20 rounded-full blur-3xl mix-blend-screen animate-pulse delay-1000" />
 
@@ -42,15 +39,15 @@ export default function LoginPage() {
           <div className="h-20 w-20 bg-background rounded-2xl p-2 mb-6 shadow-xl border border-border/50">
             <img 
               src={`${import.meta.env.BASE_URL}images/logo.png`}
-              alt="Logo"
+              alt="الشعار"
               className="w-full h-full object-contain"
             />
           </div>
           <h1 className="text-3xl font-display font-bold tracking-tight text-foreground">
-            Welcome to SAMER FLEXY
+            أهلاً بك في سامر فليكسي
           </h1>
           <p className="text-muted-foreground mt-2">
-            The premier Algerian telecom & services platform
+            منصة الاتصالات والخدمات الجزائرية الأولى
           </p>
         </div>
 
@@ -59,16 +56,16 @@ export default function LoginPage() {
           onClick={handleLogin}
           disabled={isLoading}
         >
-          {isLoading ? "Loading..." : (
+          {isLoading ? "جارٍ التحميل..." : (
             <>
               <LogIn className="mr-2 h-5 w-5" />
-              Connect with Replit
+              الدخول عبر Replit
             </>
           )}
         </Button>
         
         <p className="text-center text-xs text-muted-foreground mt-6">
-          By connecting, you agree to our Terms of Service and Privacy Policy.
+          بالدخول، فإنك توافق على شروط الخدمة وسياسة الخصوصية.
         </p>
       </Card>
     </div>
