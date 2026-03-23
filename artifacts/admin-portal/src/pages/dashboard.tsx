@@ -9,7 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import {
   Shield, LogOut, Users, Wallet, TrendingUp, Search,
   Loader2, SendHorizonal, ToggleLeft, ToggleRight,
-  RefreshCw, UserCheck, UserX, Trash2, KeyRound, Mail,
+  RefreshCw, UserCheck, UserX, Trash2, KeyRound, Mail, Pencil, Check,
 } from "lucide-react";
 import { format } from "date-fns";
 import { arDZ } from "date-fns/locale";
@@ -43,6 +43,9 @@ export default function DashboardPage() {
   const [changePwdUserId, setChangePwdUserId] = useState<string | null>(null);
   const [newPassInputs, setNewPassInputs] = useState<Record<string, string>>({});
   const [sendEmailOnPass, setSendEmailOnPass] = useState<Record<string, boolean>>({});
+  const [editUserId, setEditUserId] = useState<string | null>(null);
+  const [editUserData, setEditUserData] = useState<Record<string, { name: string; shopName: string; phone: string; email: string; commissionRate: string }>>({});
+  const [loadingEdit, setLoadingEdit] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"wholesale" | "all">("wholesale");
 
   const { data: meData } = useQuery({
@@ -182,6 +185,54 @@ export default function DashboardPage() {
       toast({ title: "خطأ في الاتصال", variant: "destructive" });
     } finally {
       setLoadingChangePass(null);
+    }
+  };
+
+  const openEditUser = (u: AppUser) => {
+    if (editUserId === u.id) {
+      setEditUserId(null);
+      return;
+    }
+    setEditUserId(u.id);
+    setChangePwdUserId(null);
+    if (!editUserData[u.id]) {
+      setEditUserData((p) => ({
+        ...p,
+        [u.id]: {
+          name: u.name,
+          shopName: u.shopName ?? "",
+          phone: u.phone ?? "",
+          email: u.email,
+          commissionRate: u.commissionRate,
+        },
+      }));
+    }
+  };
+
+  const handleSaveEdit = async (userId: string, userName: string) => {
+    const data = editUserData[userId];
+    if (!data) return;
+    setLoadingEdit(userId);
+    try {
+      const res = await fetch(`/api/admin/users/${userId}/edit`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      const resData = await res.json();
+      if (!res.ok) {
+        toast({ title: "فشل التعديل", description: resData.message, variant: "destructive" });
+      } else {
+        toast({ title: `✅ ${resData.message}` });
+        setEditUserId(null);
+        refetchWholesale();
+        if (activeTab === "all") refetchAll();
+      }
+    } catch {
+      toast({ title: "خطأ في الاتصال", variant: "destructive" });
+    } finally {
+      setLoadingEdit(null);
     }
   };
 
@@ -418,12 +469,19 @@ export default function DashboardPage() {
                     )}
                   </div>
 
-                  {/* Actions: Change Password + Delete */}
+                  {/* Actions: Edit + Change Password + Delete */}
                   <div className="col-span-1 flex justify-center gap-1">
                     {u.role !== "admin" && (
                       <>
                         <button
-                          onClick={() => setChangePwdUserId(changePwdUserId === u.id ? null : u.id)}
+                          onClick={() => openEditUser(u)}
+                          title="تعديل البيانات"
+                          className={`inline-flex items-center justify-center w-8 h-8 rounded-md transition-colors ${editUserId === u.id ? "bg-amber-500/20 text-amber-400" : "text-muted-foreground hover:bg-amber-500/10 hover:text-amber-400"}`}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          onClick={() => { setChangePwdUserId(changePwdUserId === u.id ? null : u.id); setEditUserId(null); }}
                           title="تغيير كلمة المرور"
                           className={`inline-flex items-center justify-center w-8 h-8 rounded-md transition-colors ${changePwdUserId === u.id ? "bg-primary/20 text-primary" : "text-muted-foreground hover:bg-primary/10 hover:text-primary"}`}
                         >
@@ -479,6 +537,84 @@ export default function DashboardPage() {
                       <Mail className="h-3 w-3" />
                       إرسال كلمة المرور الجديدة عبر البريد الإلكتروني ({u.email})
                     </label>
+                  </div>
+                )}
+
+                {/* Expandable: Edit User Info */}
+                {editUserId === u.id && editUserData[u.id] && (
+                  <div className="mx-5 mb-4 p-4 bg-amber-500/5 rounded-lg border border-amber-500/20 space-y-3">
+                    <p className="text-xs font-semibold text-amber-400 flex items-center gap-1.5">
+                      <Pencil className="h-3 w-3" />
+                      تعديل بيانات — {u.name}
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="space-y-1">
+                        <label className="text-xs text-muted-foreground">الاسم الكامل</label>
+                        <Input
+                          value={editUserData[u.id].name}
+                          onChange={(e) => setEditUserData((p) => ({ ...p, [u.id]: { ...p[u.id], name: e.target.value } }))}
+                          className="h-8 text-xs bg-background"
+                          placeholder="الاسم"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-xs text-muted-foreground">اسم المحل</label>
+                        <Input
+                          value={editUserData[u.id].shopName}
+                          onChange={(e) => setEditUserData((p) => ({ ...p, [u.id]: { ...p[u.id], shopName: e.target.value } }))}
+                          className="h-8 text-xs bg-background"
+                          placeholder="اسم المحل"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-xs text-muted-foreground">رقم الهاتف</label>
+                        <Input
+                          dir="ltr"
+                          value={editUserData[u.id].phone}
+                          onChange={(e) => setEditUserData((p) => ({ ...p, [u.id]: { ...p[u.id], phone: e.target.value } }))}
+                          className="h-8 text-xs bg-background"
+                          placeholder="0550..."
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-xs text-muted-foreground">البريد الإلكتروني</label>
+                        <Input
+                          dir="ltr"
+                          type="email"
+                          value={editUserData[u.id].email}
+                          onChange={(e) => setEditUserData((p) => ({ ...p, [u.id]: { ...p[u.id], email: e.target.value } }))}
+                          className="h-8 text-xs bg-background"
+                          placeholder="email@example.com"
+                        />
+                      </div>
+                      {u.role === "wholesale" && (
+                        <div className="space-y-1">
+                          <label className="text-xs text-muted-foreground">نسبة العمولة (%)</label>
+                          <Input
+                            dir="ltr"
+                            type="number"
+                            min="0"
+                            max="50"
+                            step="0.5"
+                            value={editUserData[u.id].commissionRate}
+                            onChange={(e) => setEditUserData((p) => ({ ...p, [u.id]: { ...p[u.id], commissionRate: e.target.value } }))}
+                            className="h-8 text-xs bg-background"
+                            placeholder="2"
+                          />
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex justify-end">
+                      <Button
+                        size="sm"
+                        className="h-8 text-xs gap-1 bg-amber-500 hover:bg-amber-600 text-white"
+                        disabled={loadingEdit === u.id}
+                        onClick={() => handleSaveEdit(u.id, u.name)}
+                      >
+                        {loadingEdit === u.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
+                        حفظ التعديلات
+                      </Button>
+                    </div>
                   </div>
                 )}
                 </div>

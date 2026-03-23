@@ -165,6 +165,30 @@ router.patch("/admin/users/:userId/change-password", requireAuth, requireRole("a
   }
 });
 
+router.patch("/admin/users/:userId/edit", requireAuth, requireRole("admin"), async (req: AuthenticatedRequest, res) => {
+  try {
+    const { userId } = req.params;
+    const { name, shopName, phone, email, commissionRate } = req.body as Record<string, string>;
+
+    const [target] = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+    if (!target) return res.status(404).json({ error: "Not Found", message: "المستخدم غير موجود" });
+
+    const updateData: Partial<typeof usersTable.$inferInsert> = { updatedAt: new Date() };
+    if (name?.trim()) updateData.name = name.trim();
+    if (shopName !== undefined) updateData.shopName = shopName.trim() || null;
+    if (phone !== undefined) updateData.phone = phone.trim() || null;
+    if (email?.trim()) updateData.email = email.trim();
+    if (commissionRate !== undefined) updateData.commissionRate = commissionRate;
+
+    const [updated] = await db.update(usersTable).set(updateData).where(eq(usersTable.id, userId)).returning();
+    const { passwordHash: _ph, ...safe } = updated;
+    res.json({ user: safe, message: `تم تحديث بيانات ${updated.name} بنجاح` });
+  } catch (err) {
+    req.log.error({ err }, "Failed to edit user");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
 router.delete("/admin/users/:userId", requireAuth, requireRole("admin"), async (req: AuthenticatedRequest, res) => {
   try {
     const { userId } = req.params;

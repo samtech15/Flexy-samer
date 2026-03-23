@@ -365,13 +365,19 @@ router.get("/dashboard/stats", async (req: Request, res: Response) => {
     .orderBy(sql`to_char(${transactionsTable.createdAt}, 'YYYY-MM')`)
     .limit(12);
 
+  const monthlyData = monthlyVolume.map((m) => {
+    const [year, monthNum] = m.month.split("-");
+    const monthNames = ["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
+    return { month: monthNames[parseInt(monthNum) - 1] ?? m.month, amount: parseFloat(m.total ?? "0") };
+  });
+
   res.json({
-    balance: user.balance,
+    totalBalance: user.balance,
+    totalTransactions: txStats?.txCount ?? 0,
+    totalCommissions: commissionStats?.totalEarned ?? "0",
     totalSpent: txStats?.totalSpent ?? "0",
-    txCount: txStats?.txCount ?? 0,
-    commissionStats,
     recentTransactions: recentTx,
-    monthlyVolume,
+    monthlyData,
   });
 });
 
