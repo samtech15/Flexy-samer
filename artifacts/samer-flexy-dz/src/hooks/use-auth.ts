@@ -1,35 +1,15 @@
-import { useGetMe, getGetMeQueryKey } from "@workspace/api-client-react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useAuth as useReplitAuth, type AuthUser, type AuthState } from "@workspace/replit-auth-web";
 import { useLocation } from "wouter";
 import { useEffect } from "react";
 
+export type { AuthUser, AuthState };
+
 export function useAuth() {
-  const { data: user, isLoading, error } = useGetMe({
-    query: {
-      queryKey: ["me"],
-      retry: false,
-    },
-  });
-
-  const queryClient = useQueryClient();
-  const [, setLocation] = useLocation();
-
-  const logout = () => {
-    queryClient.setQueryData(getGetMeQueryKey(), null);
-    setLocation("/auth");
-  };
-
-  return {
-    user,
-    isLoading,
-    isAuthenticated: !!user,
-    logout,
-    error,
-  };
+  return useReplitAuth();
 }
 
 export function useRequireAuth() {
-  const { user, isLoading, isAuthenticated } = useAuth();
+  const { user, isLoading, isAuthenticated, login } = useAuth();
   const [, setLocation] = useLocation();
 
   useEffect(() => {
@@ -41,5 +21,5 @@ export function useRequireAuth() {
     }
   }, [isLoading, isAuthenticated, user, setLocation]);
 
-  return { user, isLoading, isAuthenticated };
+  return { user, isLoading, isAuthenticated, login };
 }

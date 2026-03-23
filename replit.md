@@ -15,7 +15,7 @@ Algerian SaaS platform for telecom services, IPTV subscriptions, game top-ups, m
 - **Invoice System** — Auto-generated invoices stored in DB with QR data on each sale
 - **Notifications** — In-app system/transaction/commission notifications
 - **Three Roles** — Admin, Wholesale Seller, Retail Seller
-- **Replit Auth** — OpenID Connect authentication via Replit proxy headers
+- **Replit Auth** — OpenID Connect with PKCE (full OIDC flow via `openid-client`), session cookies stored in PostgreSQL `sessions` table
 - **Dark/Light Mode** — Toggle via sidebar footer
 - **RTL Arabic Support** — Layout ready for Arabic locale
 
@@ -42,7 +42,8 @@ Algerian SaaS platform for telecom services, IPTV subscriptions, game top-ups, m
 │   ├── api-spec/           # OpenAPI spec + Orval codegen config
 │   ├── api-client-react/   # Generated React Query hooks
 │   ├── api-zod/            # Generated Zod schemas from OpenAPI
-│   └── db/                 # Drizzle ORM schema + DB connection
+│   ├── db/                 # Drizzle ORM schema + DB connection
+│   └── replit-auth-web/    # Browser auth hook (`useAuth`) using /api/auth/user + /api/login
 ├── pnpm-workspace.yaml
 ├── tsconfig.base.json
 └── tsconfig.json

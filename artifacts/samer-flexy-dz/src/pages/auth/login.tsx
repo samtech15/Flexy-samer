@@ -7,21 +7,17 @@ import { useEffect } from "react";
 
 export default function LoginPage() {
   const [, setLocation] = useLocation();
-  const { isAuthenticated, isLoading, user } = useAuth();
+  const { isAuthenticated, isLoading, user, login } = useAuth();
 
   useEffect(() => {
     if (!isLoading && isAuthenticated) {
-      if (user?.role) {
+      if (user?.profileComplete) {
         setLocation("/");
       } else {
         setLocation("/auth/register");
       }
     }
   }, [isAuthenticated, isLoading, user, setLocation]);
-
-  const handleLogin = () => {
-    window.location.href = "/api/auth/login";
-  };
 
   return (
     <div className="min-h-screen w-full flex items-center justify-center relative overflow-hidden bg-background">
@@ -53,13 +49,13 @@ export default function LoginPage() {
 
         <Button 
           className="w-full h-12 text-lg font-medium shadow-lg shadow-primary/25 transition-all hover:shadow-xl hover:shadow-primary/40 hover:-translate-y-0.5" 
-          onClick={handleLogin}
+          onClick={login}
           disabled={isLoading}
         >
           {isLoading ? "جارٍ التحميل..." : (
             <>
               <LogIn className="mr-2 h-5 w-5" />
-              الدخول عبر Replit
+              تسجيل الدخول
             </>
           )}
         </Button>
