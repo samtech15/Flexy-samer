@@ -98,7 +98,7 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-background relative overflow-hidden p-4 py-10">
+    <div className="min-h-screen w-full flex flex-col items-center bg-background relative overflow-x-hidden px-4 pt-10 pb-16">
       <div className="absolute top-0 right-0 w-[600px] h-[600px] bg-primary/8 rounded-full blur-[120px] pointer-events-none" />
       <div className="absolute bottom-0 left-0 w-[400px] h-[400px] bg-blue-500/6 rounded-full blur-[100px] pointer-events-none" />
 

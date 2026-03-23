@@ -338,8 +338,9 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <footer className="relative z-10 border-t border-border/50 py-8 px-4 text-center text-sm text-muted-foreground">
-        <p>© 2025 سامر فليكسي DZ — منصة إدارة محلات الهواتف في الجزائر</p>
+      <footer className="relative z-10 border-t border-border/50 py-8 px-4 text-center text-sm text-muted-foreground space-y-1">
+        <p>© 2026 سامر فليكسي DZ — منصة إدارة محلات الهواتف في الجزائر</p>
+        <p className="text-xs opacity-70">تصميم وتطوير: سامر عبد النور — SAMER ABDENNOUR</p>
       </footer>
     </div>
   );

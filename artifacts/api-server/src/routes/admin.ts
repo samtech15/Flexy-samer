@@ -1,6 +1,10 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { usersTable, transactionsTable, commissionsTable } from "@workspace/db/schema";
+import {
+  usersTable, transactionsTable, commissionsTable,
+  walletsTable, inventoryTable, invoicesTable, salesTable, repairTicketsTable,
+  flexyRechargesTable, gamePurchasesTable, iptvSubscriptionsTable, notificationsTable,
+} from "@workspace/db/schema";
 import { eq, sql, desc, or } from "drizzle-orm";
 import { requireAuth, requireRole, type AuthenticatedRequest } from "../lib/auth";
 import bcrypt from "bcryptjs";
@@ -179,10 +183,19 @@ router.delete("/admin/users/:userId", requireAuth, requireRole("admin"), async (
     }
 
     await db.transaction(async (tx) => {
+      await tx.delete(notificationsTable).where(eq(notificationsTable.userId, userId));
+      await tx.delete(flexyRechargesTable).where(eq(flexyRechargesTable.userId, userId));
+      await tx.delete(gamePurchasesTable).where(eq(gamePurchasesTable.userId, userId));
+      await tx.delete(iptvSubscriptionsTable).where(eq(iptvSubscriptionsTable.userId, userId));
+      await tx.delete(repairTicketsTable).where(eq(repairTicketsTable.userId, userId));
+      await tx.delete(salesTable).where(eq(salesTable.userId, userId));
+      await tx.delete(inventoryTable).where(eq(inventoryTable.userId, userId));
+      await tx.delete(invoicesTable).where(eq(invoicesTable.userId, userId));
       await tx.delete(transactionsTable).where(eq(transactionsTable.userId, userId));
       await tx.delete(commissionsTable).where(
         or(eq(commissionsTable.retailId, userId), eq(commissionsTable.wholesaleId, userId))
       );
+      await tx.delete(walletsTable).where(eq(walletsTable.userId, userId));
       await tx.delete(usersTable).where(eq(usersTable.id, userId));
     });
 
