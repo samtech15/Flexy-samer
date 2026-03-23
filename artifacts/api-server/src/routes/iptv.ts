@@ -158,7 +158,7 @@ router.post("/iptv/purchase", requireAuth, async (req: AuthenticatedRequest, res
       id: txId,
       userId: user.id,
       type: "iptv_purchase",
-      amount: price.toFixed(2),
+      amount: (-price).toFixed(2),
       status: "completed",
       description: `IPTV: ${product.name}`,
     });

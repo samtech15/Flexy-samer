@@ -157,7 +157,7 @@ router.post("/games/purchase", requireAuth, async (req: AuthenticatedRequest, re
       id: txId,
       userId: user.id,
       type: "game_topup",
-      amount: price.toFixed(2),
+      amount: (-price).toFixed(2),
       status: "completed",
       description: `${product.game.toUpperCase()}: ${product.name}`,
     });
