@@ -1,0 +1,260 @@
+Create a full-stack SaaS web application using Next.js 14 (App Router) with Supabase backend.
+
+Project Name: SAMER FLEXY DZ
+Developer: سامر عبد النور
+
+---
+
+# 🧠 CORE IDEA
+
+A smart Algerian platform for:
+
+* Flexy recharge
+* IPTV subscriptions
+* Game top-ups
+* Mobile shop management
+* Wholesale & Retail system with referral commissions
+
+---
+
+# 👥 USER ROLES
+
+* Admin
+* Wholesale Seller
+* Retail Seller
+
+---
+
+# 🔗 REFERRAL SYSTEM (VERY IMPORTANT)
+
+For Wholesale Sellers:
+
+* Each wholesale user has:
+
+  * Unique referral code
+  * Referral link
+
+Example:
+
+* samer123 → used by retail users during registration
+
+---
+
+## 💰 COMMISSION SYSTEM
+
+When a Retail Seller registers using a referral code:
+
+* He becomes linked to the wholesale seller
+* Wholesale earns a percentage from ALL retail transactions
+
+---
+
+## 📊 PROFIT RULES
+
+* Commission range: 2% → 5% (dynamic)
+* Based on:
+
+  * Subscription type
+  * Weekly / Monthly volume
+
+Example logic:
+
+* < 10,000 DA → 2%
+* 10,000 → 50,000 DA → 2.5%
+* 50,000+ → 3% → 5%
+
+---
+
+## 💎 ADVANCED COMMISSION (OPTIONAL)
+
+* Allow admin to set custom commission per wholesale
+* Support future scaling up to 80% (configurable system)
+
+---
+
+# 💳 WALLET SYSTEM
+
+* Each user has balance
+* Retail pays from balance
+* Wholesale earns commission automatically
+
+Tables:
+
+* wallets
+* transactions
+* commissions
+
+---
+
+# 📱 FLEXy SYSTEM
+
+* Mobilis / Djezzy / Ooredoo
+* Operator detection
+* Simulation API
+* Deduct balance
+* Save transaction
+
+---
+
+# 📺 IPTV SYSTEM (NEW)
+
+Add full IPTV subscription system:
+
+Features:
+
+* Add IPTV products:
+
+  * 1 month / 3 months / 12 months
+* Generate subscription codes
+* Track activation
+
+Fields:
+
+* name
+* duration
+* price
+* code
+
+---
+
+# 🎮 GAME TOP-UP SYSTEM
+
+* Free Fire
+* PUBG
+* Steam
+
+Features:
+
+* Add product
+* Auto or manual code delivery
+
+---
+
+# 🏪 SHOP MANAGEMENT SYSTEM
+
+## 🔧 Repair System
+
+* Create repair ticket
+* Status tracking
+* Cost
+
+## 📦 Inventory
+
+* Phones
+* Accessories
+* Spare parts
+
+## 🧾 Sales System
+
+* Sell products
+* Deduct stock
+* Generate invoice
+
+---
+
+# 🧾 INVOICE SYSTEM
+
+* PDF export
+* QR code per invoice
+* Printable receipt
+
+---
+
+# 📊 DASHBOARD
+
+For each user:
+
+* Balance
+* Earnings
+* Commission profit
+* Charts (daily / monthly)
+
+---
+
+# 🔔 NOTIFICATIONS
+
+* New transaction
+* Commission received
+* Low balance alert
+
+---
+
+# 🔐 AUTH (Supabase)
+
+* Register/Login
+* Referral code input during register
+* Save referrer_id
+
+---
+
+# 🧠 DATABASE (Supabase)
+
+Tables:
+
+## users
+
+* id
+* name
+* email
+* role
+* balance
+* referral_code
+* referred_by
+
+## transactions
+
+* id
+* user_id
+* type
+* amount
+* status
+
+## commissions
+
+* id
+* wholesale_id
+* retail_id
+* amount
+* percentage
+
+## iptv_products
+
+* id
+* name
+* duration
+* price
+* code
+
+---
+
+# 🎨 UI
+
+* Modern dashboard
+* Sidebar
+* Dark/Light mode
+* RTL support
+
+---
+
+# 🔌 SUPABASE
+
+* Auth
+* Database
+* API
+
+---
+
+# 📦 OUTPUT
+
+* Full working app
+* Clean code
+* Ready to run on Replit
+* Include setup guide
+
+---
+
+# 🧪 BONUS
+
+* Toast notifications
+* Loading states
+* Error handling
