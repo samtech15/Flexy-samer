@@ -82,17 +82,20 @@ router.post("/flexy/recharge", requireAuth, async (req: AuthenticatedRequest, re
     };
 
     if (!operator || !phoneNumber || !amount || amount <= 0) {
-      return res.status(400).json({ error: "Invalid request", message: "operator, phoneNumber, and amount required" });
+      res.status(400).json({ error: "Invalid request", message: "operator, phoneNumber, and amount required" });
+      return;
     }
 
     const validOperators = ["mobilis", "djezzy", "ooredoo"];
     if (!validOperators.includes(operator)) {
-      return res.status(400).json({ error: "Invalid operator" });
+      res.status(400).json({ error: "Invalid operator" });
+      return;
     }
 
     const currentBalance = parseFloat(user.balance);
     if (currentBalance < amount) {
-      return res.status(400).json({ error: "Insufficient balance", message: `Balance: ${currentBalance} DA, Required: ${amount} DA` });
+      res.status(400).json({ error: "Insufficient balance", message: `Balance: ${currentBalance} DA, Required: ${amount} DA` });
+      return;
     }
 
     const newBalance = currentBalance - amount;

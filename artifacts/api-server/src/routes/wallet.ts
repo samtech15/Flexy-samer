@@ -23,20 +23,22 @@ router.post("/wallet/topup", requireAuth, requireRole("admin"), async (req: Auth
     };
 
     if (!userId || !amount || amount <= 0) {
-      return res.status(400).json({ error: "Invalid request", message: "userId and positive amount required" });
+      res.status(400).json({ error: "Invalid request", message: "userId and positive amount required" });
+      return;
     }
 
-    const targetUser = await db
+    const [targetUser] = await db
       .select()
       .from(usersTable)
       .where(eq(usersTable.id, userId))
       .limit(1);
 
-    if (targetUser.length === 0) {
-      return res.status(404).json({ error: "User not found" });
+    if (!targetUser) {
+      res.status(404).json({ error: "User not found" });
+      return;
     }
 
-    const newBalance = parseFloat(targetUser[0].balance) + amount;
+    const newBalance = parseFloat(targetUser.balance) + amount;
 
     await db
       .update(usersTable)

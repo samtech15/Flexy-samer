@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
 import { usersTable } from "@workspace/db/schema";
-import { eq, and } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { requireAuth, requireRole, type AuthenticatedRequest } from "../lib/auth";
 
 const router: IRouter = Router();
@@ -13,9 +13,7 @@ router.get("/users", requireAuth, requireRole("admin"), async (req: Authenticate
     const limitNum = parseInt(limit);
     const offset = (pageNum - 1) * limitNum;
 
-    let query = db.select().from(usersTable);
-
-    const users = await query.limit(limitNum).offset(offset);
+    const users = await db.select().from(usersTable).limit(limitNum).offset(offset);
 
     const filteredUsers = role
       ? users.filter((u) => u.role === role)
@@ -36,23 +34,25 @@ router.get("/users", requireAuth, requireRole("admin"), async (req: Authenticate
 router.get("/users/:id", requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
     const user = req.user!;
-    const { id } = req.params;
+    const id = String(req.params.id);
 
     if (user.role !== "admin" && user.id !== id) {
-      return res.status(403).json({ error: "Forbidden" });
+      res.status(403).json({ error: "Forbidden" });
+      return;
     }
 
-    const found = await db
+    const [found] = await db
       .select()
       .from(usersTable)
       .where(eq(usersTable.id, id))
       .limit(1);
 
-    if (found.length === 0) {
-      return res.status(404).json({ error: "User not found" });
+    if (!found) {
+      res.status(404).json({ error: "User not found" });
+      return;
     }
 
-    res.json(found[0]);
+    res.json(found);
   } catch (err) {
     req.log.error({ err }, "Failed to get user");
     res.status(500).json({ error: "Internal server error" });
@@ -62,7 +62,7 @@ router.get("/users/:id", requireAuth, async (req: AuthenticatedRequest, res) => 
 router.patch("/users/:id", requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
     const user = req.user!;
-    const { id } = req.params;
+    const id = String(req.params.id);
     const { name, role, commissionRate, isActive } = req.body as {
       name?: string;
       role?: "admin" | "wholesale" | "retail";
@@ -71,7 +71,8 @@ router.patch("/users/:id", requireAuth, async (req: AuthenticatedRequest, res) =
     };
 
     if (user.role !== "admin" && user.id !== id) {
-      return res.status(403).json({ error: "Forbidden" });
+      res.status(403).json({ error: "Forbidden" });
+      return;
     }
 
     const updateData: Partial<typeof usersTable.$inferInsert> = {

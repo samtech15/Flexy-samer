@@ -58,7 +58,7 @@ router.post("/iptv/products", requireAuth, requireRole("admin"), async (req: Aut
 
 router.patch("/iptv/products/:id", requireAuth, requireRole("admin"), async (req: AuthenticatedRequest, res) => {
   try {
-    const { id } = req.params;
+    const id = String(req.params.id);
     const { name, price, isActive } = req.body as {
       name?: string;
       price?: number;
@@ -85,7 +85,8 @@ router.patch("/iptv/products/:id", requireAuth, requireRole("admin"), async (req
 
 router.delete("/iptv/products/:id", requireAuth, requireRole("admin"), async (req: AuthenticatedRequest, res) => {
   try {
-    await db.update(iptvProductsTable).set({ isActive: false }).where(eq(iptvProductsTable.id, req.params.id));
+    const id = String(req.params.id);
+    await db.update(iptvProductsTable).set({ isActive: false }).where(eq(iptvProductsTable.id, id));
     res.status(204).send();
   } catch (err) {
     req.log.error({ err }, "Failed to delete IPTV product");
@@ -98,22 +99,24 @@ router.post("/iptv/purchase", requireAuth, async (req: AuthenticatedRequest, res
     const user = req.user!;
     const { productId } = req.body as { productId: string };
 
-    const product = await db.select().from(iptvProductsTable).where(eq(iptvProductsTable.id, productId)).limit(1);
-    if (product.length === 0 || !product[0].isActive) {
-      return res.status(404).json({ error: "Product not found" });
+    const [product] = await db.select().from(iptvProductsTable).where(eq(iptvProductsTable.id, productId)).limit(1);
+    if (!product || !product.isActive) {
+      res.status(404).json({ error: "Product not found" });
+      return;
     }
 
-    const price = parseFloat(product[0].price);
+    const price = parseFloat(product.price);
     const balance = parseFloat(user.balance);
 
     if (balance < price) {
-      return res.status(400).json({ error: "Insufficient balance", message: `Balance: ${balance} DA, Required: ${price} DA` });
+      res.status(400).json({ error: "Insufficient balance", message: `Balance: ${balance} DA, Required: ${price} DA` });
+      return;
     }
 
     const newBalance = balance - price;
     await db.update(usersTable).set({ balance: newBalance.toFixed(2), updatedAt: new Date() }).where(eq(usersTable.id, user.id));
 
-    const months = getDurationMonths(product[0].duration);
+    const months = getDurationMonths(product.duration);
     const expiresAt = new Date();
     expiresAt.setMonth(expiresAt.getMonth() + months);
 
@@ -133,7 +136,7 @@ router.post("/iptv/purchase", requireAuth, async (req: AuthenticatedRequest, res
       type: "iptv_purchase",
       amount: price.toFixed(2),
       status: "completed",
-      description: `IPTV: ${product[0].name}`,
+      description: `IPTV: ${product.name}`,
     });
 
     await db.insert(notificationsTable).values({
@@ -141,14 +144,13 @@ router.post("/iptv/purchase", requireAuth, async (req: AuthenticatedRequest, res
       userId: user.id,
       type: "transaction",
       title: "Abonnement IPTV activé",
-      message: `Abonnement ${product[0].name} activé. Code: ${subscription.code}`,
+      message: `Abonnement ${product.name} activé. Code: ${subscription.code}`,
       isRead: false,
     });
 
     await creditCommission(user.id, price, txId);
 
-    const fullSub = { ...subscription, product: product[0] };
-    res.json(fullSub);
+    res.json({ ...subscription, product });
   } catch (err) {
     req.log.error({ err }, "Failed to purchase IPTV");
     res.status(500).json({ error: "Internal server error" });

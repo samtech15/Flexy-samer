@@ -49,7 +49,7 @@ router.patch("/notifications/read-all", requireAuth, async (req: AuthenticatedRe
 router.patch("/notifications/:id/read", requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
     const user = req.user!;
-    const { id } = req.params;
+    const id = String(req.params.id);
 
     const [updated] = await db
       .update(notificationsTable)
@@ -58,7 +58,8 @@ router.patch("/notifications/:id/read", requireAuth, async (req: AuthenticatedRe
       .returning();
 
     if (!updated) {
-      return res.status(404).json({ error: "Notification not found" });
+      res.status(404).json({ error: "Notification not found" });
+      return;
     }
 
     res.json(updated);

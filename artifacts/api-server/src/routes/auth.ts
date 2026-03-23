@@ -2,7 +2,7 @@ import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
 import { usersTable, transactionsTable, commissionsTable } from "@workspace/db/schema";
 import { eq, sum, count, desc, gte, and, sql } from "drizzle-orm";
-import { requireAuth, type AuthenticatedRequest } from "../lib/auth";
+import { requireAuth, requireRole, type AuthenticatedRequest } from "../lib/auth";
 
 const router: IRouter = Router();
 
@@ -12,32 +12,37 @@ router.get("/auth/me", requireAuth, async (req: AuthenticatedRequest, res) => {
 
 router.post("/auth/register", requireAuth, async (req: AuthenticatedRequest, res) => {
   const user = req.user!;
-  const { referralCode } = req.body as { referralCode?: string };
+  const { referralCode, role } = req.body as { referralCode?: string; role?: string };
+
+  if (role === "wholesale" && user.role === "retail") {
+    await db
+      .update(usersTable)
+      .set({ role: "wholesale", updatedAt: new Date() })
+      .where(eq(usersTable.id, user.id));
+  }
 
   if (referralCode && !user.referredBy) {
-    const referrer = await db
+    const [referrer] = await db
       .select()
       .from(usersTable)
       .where(eq(usersTable.referralCode, referralCode))
       .limit(1);
 
-    if (referrer.length > 0 && referrer[0].role === "wholesale" && referrer[0].id !== user.id) {
+    if (referrer && referrer.role === "wholesale" && referrer.id !== user.id) {
       await db
         .update(usersTable)
-        .set({ referredBy: referrer[0].id, updatedAt: new Date() })
+        .set({ referredBy: referrer.id, updatedAt: new Date() })
         .where(eq(usersTable.id, user.id));
-
-      const [updatedUser] = await db
-        .select()
-        .from(usersTable)
-        .where(eq(usersTable.id, user.id))
-        .limit(1);
-
-      return res.json(updatedUser);
     }
   }
 
-  res.json(user);
+  const [updatedUser] = await db
+    .select()
+    .from(usersTable)
+    .where(eq(usersTable.id, user.id))
+    .limit(1);
+
+  res.json(updatedUser ?? user);
 });
 
 router.get("/auth/login", (req, res) => {
@@ -53,22 +58,23 @@ router.get("/dashboard/stats", requireAuth, async (req: AuthenticatedRequest, re
   const user = req.user!;
 
   try {
-    const recentTransactions = await db
-      .select()
-      .from(transactionsTable)
-      .where(eq(transactionsTable.userId, user.id))
-      .orderBy(desc(transactionsTable.createdAt))
-      .limit(5);
+    let txQuery = db.select().from(transactionsTable).orderBy(desc(transactionsTable.createdAt)).limit(5);
+    let txCountQuery = db.select({ txCount: count() }).from(transactionsTable);
 
-    const [{ txCount }] = await db
-      .select({ txCount: count() })
-      .from(transactionsTable)
-      .where(eq(transactionsTable.userId, user.id));
+    const isAdmin = user.role === "admin";
+
+    if (!isAdmin) {
+      txQuery = txQuery.where(eq(transactionsTable.userId, user.id)) as typeof txQuery;
+      txCountQuery = txCountQuery.where(eq(transactionsTable.userId, user.id)) as typeof txCountQuery;
+    }
+
+    const recentTransactions = await txQuery;
+    const [{ txCount }] = await txCountQuery;
 
     let totalCommissions = "0";
     let totalUsers = 0;
 
-    if (user.role === "admin") {
+    if (isAdmin) {
       const [{ userCount }] = await db.select({ userCount: count() }).from(usersTable);
       totalUsers = userCount;
 
@@ -98,16 +104,19 @@ router.get("/dashboard/stats", requireAuth, async (req: AuthenticatedRequest, re
       const end = new Date(now.getFullYear(), now.getMonth() - i + 1, 1);
       const label = start.toLocaleString("default", { month: "short" });
 
+      const conditions = [
+        gte(transactionsTable.createdAt, start),
+        sql`${transactionsTable.createdAt} < ${end}`,
+      ];
+
+      if (!isAdmin) {
+        conditions.push(eq(transactionsTable.userId, user.id) as ReturnType<typeof eq>);
+      }
+
       const [{ total }] = await db
         .select({ total: sum(transactionsTable.amount) })
         .from(transactionsTable)
-        .where(
-          and(
-            eq(transactionsTable.userId, user.id),
-            gte(transactionsTable.createdAt, start),
-            sql`${transactionsTable.createdAt} < ${end}`,
-          ),
-        );
+        .where(and(...conditions));
 
       monthlyData.push({ month: label, amount: parseFloat(total ?? "0") });
     }

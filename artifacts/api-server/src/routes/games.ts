@@ -59,7 +59,7 @@ router.post("/games/products", requireAuth, requireRole("admin"), async (req: Au
 
 router.patch("/games/products/:id", requireAuth, requireRole("admin"), async (req: AuthenticatedRequest, res) => {
   try {
-    const { id } = req.params;
+    const id = String(req.params.id);
     const { name, price, description, isActive } = req.body as {
       name?: string;
       price?: number;
@@ -88,7 +88,8 @@ router.patch("/games/products/:id", requireAuth, requireRole("admin"), async (re
 
 router.delete("/games/products/:id", requireAuth, requireRole("admin"), async (req: AuthenticatedRequest, res) => {
   try {
-    await db.update(gameProductsTable).set({ isActive: false }).where(eq(gameProductsTable.id, req.params.id));
+    const id = String(req.params.id);
+    await db.update(gameProductsTable).set({ isActive: false }).where(eq(gameProductsTable.id, id));
     res.status(204).send();
   } catch (err) {
     req.log.error({ err }, "Failed to delete game product");
@@ -101,16 +102,18 @@ router.post("/games/purchase", requireAuth, async (req: AuthenticatedRequest, re
     const user = req.user!;
     const { productId, playerId } = req.body as { productId: string; playerId?: string };
 
-    const product = await db.select().from(gameProductsTable).where(eq(gameProductsTable.id, productId)).limit(1);
-    if (product.length === 0 || !product[0].isActive) {
-      return res.status(404).json({ error: "Product not found" });
+    const [product] = await db.select().from(gameProductsTable).where(eq(gameProductsTable.id, productId)).limit(1);
+    if (!product || !product.isActive) {
+      res.status(404).json({ error: "Product not found" });
+      return;
     }
 
-    const price = parseFloat(product[0].price);
+    const price = parseFloat(product.price);
     const balance = parseFloat(user.balance);
 
     if (balance < price) {
-      return res.status(400).json({ error: "Insufficient balance", message: `Balance: ${balance} DA, Required: ${price} DA` });
+      res.status(400).json({ error: "Insufficient balance", message: `Balance: ${balance} DA, Required: ${price} DA` });
+      return;
     }
 
     const newBalance = balance - price;
@@ -131,7 +134,7 @@ router.post("/games/purchase", requireAuth, async (req: AuthenticatedRequest, re
       type: "game_topup",
       amount: price.toFixed(2),
       status: "completed",
-      description: `${product[0].game.toUpperCase()}: ${product[0].name}`,
+      description: `${product.game.toUpperCase()}: ${product.name}`,
     });
 
     await db.insert(notificationsTable).values({
@@ -139,13 +142,13 @@ router.post("/games/purchase", requireAuth, async (req: AuthenticatedRequest, re
       userId: user.id,
       type: "transaction",
       title: "Top-up jeu activé",
-      message: `${product[0].name} (${product[0].game}) - Code: ${purchase.code}`,
+      message: `${product.name} (${product.game}) - Code: ${purchase.code}`,
       isRead: false,
     });
 
     await creditCommission(user.id, price, txId);
 
-    res.json({ ...purchase, product: product[0] });
+    res.json({ ...purchase, product });
   } catch (err) {
     req.log.error({ err }, "Failed to purchase game");
     res.status(500).json({ error: "Internal server error" });

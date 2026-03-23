@@ -63,19 +63,20 @@ router.post("/shop/repair-tickets", requireAuth, async (req: AuthenticatedReques
 router.get("/shop/repair-tickets/:id", requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
     const user = req.user!;
-    const { id } = req.params;
+    const id = String(req.params.id);
 
-    const ticket = await db
+    const [ticket] = await db
       .select()
       .from(repairTicketsTable)
       .where(and(eq(repairTicketsTable.id, id), eq(repairTicketsTable.userId, user.id)))
       .limit(1);
 
-    if (ticket.length === 0) {
-      return res.status(404).json({ error: "Ticket not found" });
+    if (!ticket) {
+      res.status(404).json({ error: "Ticket not found" });
+      return;
     }
 
-    res.json(ticket[0]);
+    res.json(ticket);
   } catch (err) {
     req.log.error({ err }, "Failed to get repair ticket");
     res.status(500).json({ error: "Internal server error" });
@@ -85,7 +86,7 @@ router.get("/shop/repair-tickets/:id", requireAuth, async (req: AuthenticatedReq
 router.patch("/shop/repair-tickets/:id", requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
     const user = req.user!;
-    const { id } = req.params;
+    const id = String(req.params.id);
     const { status, estimatedCost, actualCost, notes } = req.body as {
       status?: "received" | "diagnosing" | "repairing" | "ready" | "delivered";
       estimatedCost?: number;
@@ -170,7 +171,7 @@ router.post("/shop/inventory", requireAuth, async (req: AuthenticatedRequest, re
 router.patch("/shop/inventory/:id", requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
     const user = req.user!;
-    const { id } = req.params;
+    const id = String(req.params.id);
     const { name, quantity, buyPrice, sellPrice, description, isActive } = req.body as {
       name?: string;
       quantity?: number;
@@ -206,7 +207,8 @@ router.patch("/shop/inventory/:id", requireAuth, async (req: AuthenticatedReques
 router.delete("/shop/inventory/:id", requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
     const user = req.user!;
-    await db.update(inventoryTable).set({ isActive: false, updatedAt: new Date() }).where(and(eq(inventoryTable.id, req.params.id), eq(inventoryTable.userId, user.id)));
+    const id = String(req.params.id);
+    await db.update(inventoryTable).set({ isActive: false, updatedAt: new Date() }).where(and(eq(inventoryTable.id, id), eq(inventoryTable.userId, user.id)));
     res.status(204).send();
   } catch (err) {
     req.log.error({ err }, "Failed to delete inventory item");
@@ -248,24 +250,26 @@ router.post("/shop/sales", requireAuth, async (req: AuthenticatedRequest, res) =
       notes?: string;
     };
 
-    const item = await db
+    const [item] = await db
       .select()
       .from(inventoryTable)
       .where(and(eq(inventoryTable.id, inventoryId), eq(inventoryTable.userId, user.id)))
       .limit(1);
 
-    if (item.length === 0) {
-      return res.status(404).json({ error: "Item not found" });
+    if (!item) {
+      res.status(404).json({ error: "Item not found" });
+      return;
     }
 
-    if (item[0].quantity < quantity) {
-      return res.status(400).json({ error: "Insufficient stock", message: `Available: ${item[0].quantity}` });
+    if (item.quantity < quantity) {
+      res.status(400).json({ error: "Insufficient stock", message: `Available: ${item.quantity}` });
+      return;
     }
 
-    const unitPrice = parseFloat(item[0].sellPrice);
+    const unitPrice = parseFloat(item.sellPrice);
     const totalAmount = unitPrice * quantity;
 
-    await db.update(inventoryTable).set({ quantity: item[0].quantity - quantity, updatedAt: new Date() }).where(eq(inventoryTable.id, inventoryId));
+    await db.update(inventoryTable).set({ quantity: item.quantity - quantity, updatedAt: new Date() }).where(eq(inventoryTable.id, inventoryId));
 
     const [sale] = await db.insert(salesTable).values({
       id: randomUUID(),
@@ -285,10 +289,10 @@ router.post("/shop/sales", requireAuth, async (req: AuthenticatedRequest, res) =
       type: "shop_sale",
       amount: totalAmount.toFixed(2),
       status: "completed",
-      description: `Vente: ${item[0].name} x${quantity}`,
+      description: `Vente: ${item.name} x${quantity}`,
     });
 
-    res.status(201).json({ ...sale, inventoryItem: item[0] });
+    res.status(201).json({ ...sale, inventoryItem: item });
   } catch (err) {
     req.log.error({ err }, "Failed to create sale");
     res.status(500).json({ error: "Internal server error" });

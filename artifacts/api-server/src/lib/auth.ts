@@ -1,7 +1,7 @@
 import { type Request, type Response, type NextFunction } from "express";
 import { db } from "@workspace/db";
 import { usersTable } from "@workspace/db/schema";
-import { eq, sum } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { randomBytes } from "crypto";
 
 export interface AuthenticatedRequest extends Request {
@@ -18,14 +18,14 @@ export async function getOrCreateUser(replitUser: {
   id: string;
   name: string;
 }): Promise<typeof usersTable.$inferSelect> {
-  const existing = await db
+  const [existing] = await db
     .select()
     .from(usersTable)
     .where(eq(usersTable.id, replitUser.id))
     .limit(1);
 
-  if (existing.length > 0) {
-    return existing[0];
+  if (existing) {
+    return existing;
   }
 
   const referralCode = generateReferralCode(replitUser.name);
@@ -91,32 +91,6 @@ export function requireRole(...roles: string[]) {
     }
     next();
   };
-}
-
-export async function calculateTieredCommissionRate(wholesaleId: string): Promise<number> {
-  const now = new Date();
-  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-
-  const result = await db
-    .select({ total: sum(usersTable.balance) })
-    .from(usersTable)
-    .where(eq(usersTable.id, wholesaleId));
-
-  const monthlyVolResult = await db
-    .select({ total: sum(usersTable.balance) })
-    .from(usersTable);
-
-  void monthlyVolResult; void startOfMonth;
-
-  const [user] = await db
-    .select()
-    .from(usersTable)
-    .where(eq(usersTable.id, wholesaleId))
-    .limit(1);
-
-  if (!user) return 2;
-
-  return parseFloat(user.commissionRate || "2");
 }
 
 export function getStaticCommissionRate(monthlyVolume: number): number {
