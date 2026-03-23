@@ -7,6 +7,7 @@ import { z } from "zod";
 import PDFDocument from "pdfkit";
 import QRCode from "qrcode";
 import { requireAuth, type AuthenticatedRequest } from "../lib/auth";
+import { creditCommission } from "./flexy";
 
 const router: IRouter = Router();
 
@@ -321,14 +322,17 @@ router.post("/shop/sales", requireAuth, async (req: AuthenticatedRequest, res) =
       notes: notes ?? null,
     }).returning();
 
+    const txId = randomUUID();
     await db.insert(transactionsTable).values({
-      id: randomUUID(),
+      id: txId,
       userId: user.id,
       type: "shop_sale",
       amount: totalAmount.toFixed(2),
       status: "completed",
       description: `Vente: ${item.name} x${quantity}`,
     });
+
+    await creditCommission(user.id, totalAmount, txId);
 
     res.status(201).json({ ...sale, inventoryItem: item });
   } catch (err) {

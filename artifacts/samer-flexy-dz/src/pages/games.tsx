@@ -11,9 +11,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Label } from "@/components/ui/label";
 
 const GAME_TABS = [
-  { id: "freefire", name: "Free Fire", color: "orange", icon: Flame },
-  { id: "pubg", name: "PUBG Mobile", color: "yellow", icon: Target },
-  { id: "steam", name: "Steam Wallet", color: "blue", icon: Gamepad2 },
+  { id: "freefire", name: "Free Fire", icon: Flame, activeClasses: "bg-orange-500 text-white shadow-lg shadow-orange-500/30" },
+  { id: "pubg", name: "PUBG Mobile", icon: Target, activeClasses: "bg-yellow-500 text-white shadow-lg shadow-yellow-500/30" },
+  { id: "steam", name: "Steam Wallet", icon: Gamepad2, activeClasses: "bg-blue-500 text-white shadow-lg shadow-blue-500/30" },
 ];
 
 export default function GamesPage() {
@@ -43,8 +43,6 @@ export default function GamesPage() {
     purchase({ data: { productId: selectedProduct, playerId: playerId || undefined } });
   };
 
-  const activeColor = GAME_TABS.find(t => t.id === activeTab)?.color || "primary";
-
   return (
     <AppLayout>
       <div className="space-y-8 max-w-6xl mx-auto">
@@ -63,7 +61,7 @@ export default function GamesPage() {
               onClick={() => setActiveTab(tab.id as ListGameProductsGame)}
               className={`px-6 py-3 rounded-full font-semibold flex items-center gap-2 transition-all whitespace-nowrap ${
                 activeTab === tab.id 
-                  ? `bg-${tab.color}-500 text-white shadow-lg shadow-${tab.color}-500/30` 
+                  ? tab.activeClasses
                   : "bg-card border border-border hover:bg-muted"
               }`}
             >

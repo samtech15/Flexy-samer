@@ -12,9 +12,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { getGetWalletBalanceQueryKey } from "@workspace/api-client-react";
 
 const OPERATORS = [
-  { id: "mobilis", name: "Mobilis", color: "bg-emerald-500", prefix: ["06"] },
-  { id: "djezzy", name: "Djezzy", color: "bg-red-500", prefix: ["07"] },
-  { id: "ooredoo", name: "Ooredoo", color: "bg-orange-500", prefix: ["05"] },
+  { id: "mobilis", name: "Mobilis", color: "bg-emerald-500", activeClasses: "border-emerald-500 bg-emerald-500/10", prefix: ["06"] },
+  { id: "djezzy", name: "Djezzy", color: "bg-red-500", activeClasses: "border-red-500 bg-red-500/10", prefix: ["07"] },
+  { id: "ooredoo", name: "Ooredoo", color: "bg-orange-500", activeClasses: "border-orange-500 bg-orange-500/10", prefix: ["05"] },
 ];
 
 export default function FlexyPage() {
@@ -89,7 +89,7 @@ export default function FlexyPage() {
                       type="button"
                       onClick={() => setOperator(op.id as FlexyRechargeRequestOperator)}
                       className={`py-3 px-2 rounded-xl border-2 transition-all flex flex-col items-center justify-center gap-2 ${
-                        operator === op.id ? `border-${op.color.split('-')[1]}-500 bg-${op.color.split('-')[1]}-500/10` : 'border-border hover:border-border/80'
+                        operator === op.id ? op.activeClasses : 'border-border hover:border-border/80'
                       }`}
                     >
                       <div className={`w-3 h-3 rounded-full ${op.color}`} />
