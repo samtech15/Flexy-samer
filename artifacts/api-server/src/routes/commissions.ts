@@ -1,8 +1,8 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { usersTable, commissionsTable, transactionsTable } from "@workspace/db/schema";
-import { eq, sum, count, and, gte, desc } from "drizzle-orm";
-import { requireAuth, requireRole, type AuthenticatedRequest } from "../lib/auth";
+import { usersTable, commissionsTable } from "@workspace/db/schema";
+import { eq, sum, count, and, gte, desc, isNotNull } from "drizzle-orm";
+import { requireAuth, requireRole, type AuthenticatedRequest, getStaticCommissionRate } from "../lib/auth";
 
 const router: IRouter = Router();
 
@@ -10,16 +10,19 @@ router.get("/commissions", requireAuth, requireRole("wholesale", "admin"), async
   try {
     const user = req.user!;
 
-    const commissions = await db
-      .select()
-      .from(commissionsTable)
-      .where(eq(commissionsTable.wholesaleId, user.id))
-      .orderBy(desc(commissionsTable.createdAt));
+    const whereClause = user.role === "admin"
+      ? undefined
+      : eq(commissionsTable.wholesaleId, user.id);
+
+    const commissions = whereClause
+      ? await db.select().from(commissionsTable).where(whereClause).orderBy(desc(commissionsTable.createdAt))
+      : await db.select().from(commissionsTable).orderBy(desc(commissionsTable.createdAt));
 
     const commissionsWithUsers = await Promise.all(
       commissions.map(async (c) => {
         const [retailUser] = await db.select().from(usersTable).where(eq(usersTable.id, c.retailId)).limit(1);
-        return { ...c, retailUser };
+        const [wholesaleUser] = await db.select().from(usersTable).where(eq(usersTable.id, c.wholesaleId)).limit(1);
+        return { ...c, retailUser, wholesaleUser };
       }),
     );
 
@@ -36,40 +39,49 @@ router.get("/commissions", requireAuth, requireRole("wholesale", "admin"), async
 router.get("/commissions/stats", requireAuth, requireRole("wholesale", "admin"), async (req: AuthenticatedRequest, res) => {
   try {
     const user = req.user!;
+    const isAdmin = user.role === "admin";
 
-    const totalResult = await db
+    const buildWhere = (extra?: ReturnType<typeof and>) => {
+      if (isAdmin) return extra;
+      return extra ? and(eq(commissionsTable.wholesaleId, user.id), extra) : eq(commissionsTable.wholesaleId, user.id);
+    };
+
+    const [totalResult] = await db
       .select({ total: sum(commissionsTable.amount) })
       .from(commissionsTable)
-      .where(eq(commissionsTable.wholesaleId, user.id));
+      .where(buildWhere());
 
     const now = new Date();
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
     const startOfWeek = new Date(now);
     startOfWeek.setDate(now.getDate() - now.getDay());
 
-    const monthResult = await db
+    const [monthResult] = await db
       .select({ total: sum(commissionsTable.amount) })
       .from(commissionsTable)
-      .where(and(eq(commissionsTable.wholesaleId, user.id), gte(commissionsTable.createdAt, startOfMonth)));
+      .where(buildWhere(gte(commissionsTable.createdAt, startOfMonth)));
 
-    const weekResult = await db
+    const [weekResult] = await db
       .select({ total: sum(commissionsTable.amount) })
       .from(commissionsTable)
-      .where(and(eq(commissionsTable.wholesaleId, user.id), gte(commissionsTable.createdAt, startOfWeek)));
+      .where(buildWhere(gte(commissionsTable.createdAt, startOfWeek)));
 
-    const retailCount = await db
-      .select({ count: count() })
-      .from(usersTable)
-      .where(eq(usersTable.referredBy, user.id));
+    const [{ retailCount }] = isAdmin
+      ? await db.select({ retailCount: count() }).from(usersTable).where(eq(usersTable.role, "retail"))
+      : await db.select({ retailCount: count() }).from(usersTable).where(eq(usersTable.referredBy, user.id));
 
-    const freshUser = await db.select().from(usersTable).where(eq(usersTable.id, user.id)).limit(1);
+    const [freshUser] = await db.select().from(usersTable).where(eq(usersTable.id, user.id)).limit(1);
+
+    const currentRate = isAdmin
+      ? getStaticCommissionRate(0)
+      : parseFloat(freshUser?.commissionRate ?? "2");
 
     res.json({
-      totalEarned: totalResult[0].total ?? "0",
-      thisMonth: monthResult[0].total ?? "0",
-      thisWeek: weekResult[0].total ?? "0",
-      retailCount: retailCount[0].count,
-      currentRate: freshUser[0]?.commissionRate ?? "2",
+      totalEarned: totalResult.total ?? "0",
+      thisMonth: monthResult.total ?? "0",
+      thisWeek: weekResult.total ?? "0",
+      retailCount,
+      currentRate: currentRate.toString(),
     });
   } catch (err) {
     req.log.error({ err }, "Failed to get commission stats");
@@ -80,11 +92,11 @@ router.get("/commissions/stats", requireAuth, requireRole("wholesale", "admin"),
 router.get("/commissions/retail-users", requireAuth, requireRole("wholesale", "admin"), async (req: AuthenticatedRequest, res) => {
   try {
     const user = req.user!;
+    const isAdmin = user.role === "admin";
 
-    const retailUsers = await db
-      .select()
-      .from(usersTable)
-      .where(eq(usersTable.referredBy, user.id));
+    const retailUsers = isAdmin
+      ? await db.select().from(usersTable).where(and(eq(usersTable.role, "retail"), isNotNull(usersTable.referredBy)))
+      : await db.select().from(usersTable).where(eq(usersTable.referredBy, user.id));
 
     res.json({
       users: retailUsers,

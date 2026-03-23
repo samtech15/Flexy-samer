@@ -1,9 +1,8 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { usersTable, transactionsTable, commissionsTable, notificationsTable } from "@workspace/db/schema";
-import { eq, and, sum, count } from "drizzle-orm";
-import { randomUUID } from "crypto";
-import { requireAuth, type AuthenticatedRequest, generateReferralCode } from "../lib/auth";
+import { usersTable, transactionsTable, commissionsTable } from "@workspace/db/schema";
+import { eq, sum, count, desc, gte, and, sql } from "drizzle-orm";
+import { requireAuth, type AuthenticatedRequest } from "../lib/auth";
 
 const router: IRouter = Router();
 
@@ -28,13 +27,13 @@ router.post("/auth/register", requireAuth, async (req: AuthenticatedRequest, res
         .set({ referredBy: referrer[0].id, updatedAt: new Date() })
         .where(eq(usersTable.id, user.id));
 
-      const updatedUser = await db
+      const [updatedUser] = await db
         .select()
         .from(usersTable)
         .where(eq(usersTable.id, user.id))
         .limit(1);
 
-      return res.json(updatedUser[0]);
+      return res.json(updatedUser);
     }
   }
 
@@ -42,11 +41,11 @@ router.post("/auth/register", requireAuth, async (req: AuthenticatedRequest, res
 });
 
 router.get("/auth/login", (req, res) => {
-  const returnUrl = req.query.return as string || "/";
+  const returnUrl = (req.query.return as string) || "/";
   res.redirect(`/__replauthredirect?return_uri=${encodeURIComponent(returnUrl)}`);
 });
 
-router.post("/auth/logout", (req, res) => {
+router.post("/auth/logout", (_req, res) => {
   res.json({ success: true });
 });
 
@@ -58,11 +57,11 @@ router.get("/dashboard/stats", requireAuth, async (req: AuthenticatedRequest, re
       .select()
       .from(transactionsTable)
       .where(eq(transactionsTable.userId, user.id))
-      .orderBy(transactionsTable.createdAt)
+      .orderBy(desc(transactionsTable.createdAt))
       .limit(5);
 
-    const totalTransactions = await db
-      .select({ count: count() })
+    const [{ txCount }] = await db
+      .select({ txCount: count() })
       .from(transactionsTable)
       .where(eq(transactionsTable.userId, user.id));
 
@@ -70,39 +69,52 @@ router.get("/dashboard/stats", requireAuth, async (req: AuthenticatedRequest, re
     let totalUsers = 0;
 
     if (user.role === "admin") {
-      const allUsers = await db.select({ count: count() }).from(usersTable);
-      totalUsers = allUsers[0].count;
+      const [{ userCount }] = await db.select({ userCount: count() }).from(usersTable);
+      totalUsers = userCount;
 
-      const commSum = await db
+      const [commSum] = await db
         .select({ total: sum(commissionsTable.amount) })
         .from(commissionsTable);
-      totalCommissions = commSum[0].total ?? "0";
+      totalCommissions = commSum.total ?? "0";
     } else if (user.role === "wholesale") {
-      const retailUsers = await db
-        .select({ count: count() })
+      const [{ retailCount }] = await db
+        .select({ retailCount: count() })
         .from(usersTable)
         .where(eq(usersTable.referredBy, user.id));
-      totalUsers = retailUsers[0].count;
+      totalUsers = retailCount;
 
-      const commSum = await db
+      const [commSum] = await db
         .select({ total: sum(commissionsTable.amount) })
         .from(commissionsTable)
         .where(eq(commissionsTable.wholesaleId, user.id));
-      totalCommissions = commSum[0].total ?? "0";
+      totalCommissions = commSum.total ?? "0";
     }
 
     const now = new Date();
-    const monthlyData = Array.from({ length: 6 }, (_, i) => {
-      const d = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1);
-      return {
-        month: d.toLocaleString("default", { month: "short" }),
-        amount: Math.floor(Math.random() * 50000),
-      };
-    });
+    const monthlyData: { month: string; amount: number }[] = [];
+
+    for (let i = 5; i >= 0; i--) {
+      const start = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const end = new Date(now.getFullYear(), now.getMonth() - i + 1, 1);
+      const label = start.toLocaleString("default", { month: "short" });
+
+      const [{ total }] = await db
+        .select({ total: sum(transactionsTable.amount) })
+        .from(transactionsTable)
+        .where(
+          and(
+            eq(transactionsTable.userId, user.id),
+            gte(transactionsTable.createdAt, start),
+            sql`${transactionsTable.createdAt} < ${end}`,
+          ),
+        );
+
+      monthlyData.push({ month: label, amount: parseFloat(total ?? "0") });
+    }
 
     res.json({
       totalBalance: user.balance,
-      totalTransactions: totalTransactions[0].count,
+      totalTransactions: txCount,
       totalCommissions,
       totalUsers,
       recentTransactions,

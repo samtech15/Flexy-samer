@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { useListSales, useCreateSale, useListInventory } from "@workspace/api-client-react";
+import { useListSales, useCreateSale, useListInventory, type Sale } from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
 import { ShoppingCart, Plus, Package, FileText, TrendingUp } from "lucide-react";
 import { format } from "date-fns";
@@ -20,13 +20,13 @@ export default function ShopSalesPage() {
 
   const { mutate: create, isPending } = useCreateSale({
     mutation: {
-      onSuccess: (sale) => {
-        toast({ title: "Vente enregistrée", description: `Total: ${(sale as any).totalAmount} DA` });
+      onSuccess: (sale: Sale) => {
+        toast({ title: "Vente enregistrée", description: `Total: ${sale.totalAmount} DA` });
         setOpen(false);
         setForm({ inventoryId: "", quantity: "1", customerName: "", customerPhone: "", notes: "" });
         refetch();
       },
-      onError: (err: any) => {
+      onError: (err: { data?: { message?: string } }) => {
         const msg = err?.data?.message || "Erreur lors de la vente";
         toast({ title: "Erreur", description: msg, variant: "destructive" });
       },
@@ -170,7 +170,7 @@ export default function ShopSalesPage() {
                       <FileText className="h-4 w-4 text-muted-foreground" />
                     </div>
                     <div>
-                      <p className="font-semibold text-sm">{(sale as any).inventoryItem?.name || "Produit"}</p>
+                      <p className="font-semibold text-sm">{sale.inventoryItem?.name || "Produit"}</p>
                       <p className="text-xs text-muted-foreground">
                         Qté: {sale.quantity} × {sale.unitPrice} DA
                         {sale.customerName && ` • ${sale.customerName}`}

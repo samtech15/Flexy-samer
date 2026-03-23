@@ -7,11 +7,11 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { useListInventory, useCreateInventoryItem, useUpdateInventoryItem } from "@workspace/api-client-react";
+import { useListInventory, useCreateInventoryItem, useUpdateInventoryItem, ListInventoryCategory, CreateInventoryRequestCategory } from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
-import { Package, Plus, Smartphone, Headphones, Wrench, AlertCircle } from "lucide-react";
+import { Package, Plus, Smartphone, Headphones, Wrench, AlertCircle, type LucideIcon } from "lucide-react";
 
-const CATEGORY_ICONS: Record<string, any> = {
+const CATEGORY_ICONS: Record<string, LucideIcon> = {
   phones: Smartphone,
   accessories: Headphones,
   spare_parts: Wrench,
@@ -24,8 +24,8 @@ const CATEGORY_LABELS: Record<string, string> = {
 };
 
 export default function ShopInventoryPage() {
-  const [selectedCategory, setSelectedCategory] = useState<string | undefined>(undefined);
-  const { data, refetch } = useListInventory({ category: selectedCategory as any });
+  const [selectedCategory, setSelectedCategory] = useState<ListInventoryCategory | undefined>(undefined);
+  const { data, refetch } = useListInventory({ category: selectedCategory });
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: "", category: "phones", quantity: "", buyPrice: "", sellPrice: "", description: "" });
@@ -51,7 +51,7 @@ export default function ShopInventoryPage() {
   const handleCreate = () => {
     create({ data: {
       name: form.name,
-      category: form.category as any,
+      category: form.category as CreateInventoryRequestCategory,
       quantity: parseInt(form.quantity),
       buyPrice: parseFloat(form.buyPrice),
       sellPrice: parseFloat(form.sellPrice),
@@ -125,7 +125,7 @@ export default function ShopInventoryPage() {
         </div>
 
         <div className="flex gap-2 flex-wrap">
-          {[undefined, "phones", "accessories", "spare_parts"].map((cat) => (
+          {([undefined, "phones", "accessories", "spare_parts"] as (ListInventoryCategory | undefined)[]).map((cat) => (
             <Button
               key={cat ?? "all"}
               variant={selectedCategory === cat ? "default" : "outline"}

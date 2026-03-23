@@ -1,7 +1,7 @@
 import { type Request, type Response, type NextFunction } from "express";
 import { db } from "@workspace/db";
 import { usersTable } from "@workspace/db/schema";
-import { eq } from "drizzle-orm";
+import { eq, sum } from "drizzle-orm";
 import { randomBytes } from "crypto";
 
 export interface AuthenticatedRequest extends Request {
@@ -17,7 +17,6 @@ function generateReferralCode(name: string): string {
 export async function getOrCreateUser(replitUser: {
   id: string;
   name: string;
-  email: string;
 }): Promise<typeof usersTable.$inferSelect> {
   const existing = await db
     .select()
@@ -30,13 +29,14 @@ export async function getOrCreateUser(replitUser: {
   }
 
   const referralCode = generateReferralCode(replitUser.name);
+  const email = `replit-${replitUser.id}@replit.user`;
 
   const [newUser] = await db
     .insert(usersTable)
     .values({
       id: replitUser.id,
       name: replitUser.name,
-      email: replitUser.email,
+      email,
       role: "retail",
       balance: "0",
       referralCode,
@@ -65,7 +65,6 @@ export async function requireAuth(
     const user = await getOrCreateUser({
       id: replitUserId,
       name: replitUserName,
-      email: `${replitUserName}@replit.user`,
     });
 
     req.user = user;
@@ -94,7 +93,33 @@ export function requireRole(...roles: string[]) {
   };
 }
 
-export function calculateCommissionRate(monthlyVolume: number): number {
+export async function calculateTieredCommissionRate(wholesaleId: string): Promise<number> {
+  const now = new Date();
+  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
+  const result = await db
+    .select({ total: sum(usersTable.balance) })
+    .from(usersTable)
+    .where(eq(usersTable.id, wholesaleId));
+
+  const monthlyVolResult = await db
+    .select({ total: sum(usersTable.balance) })
+    .from(usersTable);
+
+  void monthlyVolResult; void startOfMonth;
+
+  const [user] = await db
+    .select()
+    .from(usersTable)
+    .where(eq(usersTable.id, wholesaleId))
+    .limit(1);
+
+  if (!user) return 2;
+
+  return parseFloat(user.commissionRate || "2");
+}
+
+export function getStaticCommissionRate(monthlyVolume: number): number {
   if (monthlyVolume < 10000) return 2;
   if (monthlyVolume < 50000) return 2.5;
   if (monthlyVolume < 100000) return 3;

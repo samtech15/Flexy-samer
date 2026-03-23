@@ -1,30 +1,52 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
 import { usersTable, flexyRechargesTable, transactionsTable, notificationsTable, commissionsTable } from "@workspace/db/schema";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, sum, gte, and } from "drizzle-orm";
 import { randomUUID } from "crypto";
-import { requireAuth, type AuthenticatedRequest, calculateCommissionRate } from "../lib/auth";
+import { requireAuth, type AuthenticatedRequest, getStaticCommissionRate } from "../lib/auth";
 
 const router: IRouter = Router();
 
-async function creditCommission(userId: string, amount: number, transactionId: string): Promise<void> {
-  const user = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
-  if (user.length === 0 || !user[0].referredBy) return;
+async function getMonthlyVolume(wholesaleId: string): Promise<number> {
+  const startOfMonth = new Date();
+  startOfMonth.setDate(1);
+  startOfMonth.setHours(0, 0, 0, 0);
 
-  const wholesale = await db.select().from(usersTable).where(eq(usersTable.id, user[0].referredBy)).limit(1);
-  if (wholesale.length === 0) return;
+  const [result] = await db
+    .select({ total: sum(commissionsTable.amount) })
+    .from(commissionsTable)
+    .where(and(
+      eq(commissionsTable.wholesaleId, wholesaleId),
+      gte(commissionsTable.createdAt, startOfMonth),
+    ));
 
-  const rate = parseFloat(wholesale[0].commissionRate);
+  return parseFloat(result.total ?? "0");
+}
+
+export async function creditCommission(userId: string, amount: number, transactionId: string): Promise<void> {
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+  if (!user || !user.referredBy) return;
+
+  const [wholesale] = await db.select().from(usersTable).where(eq(usersTable.id, user.referredBy)).limit(1);
+  if (!wholesale) return;
+
+  const monthlyVol = await getMonthlyVolume(wholesale.id);
+  const rate = getStaticCommissionRate(monthlyVol);
+
+  await db
+    .update(usersTable)
+    .set({ commissionRate: rate.toFixed(2), updatedAt: new Date() })
+    .where(eq(usersTable.id, wholesale.id));
+
   const commission = (amount * rate) / 100;
-
   if (commission <= 0) return;
 
-  const wholesaleBalance = parseFloat(wholesale[0].balance) + commission;
-  await db.update(usersTable).set({ balance: wholesaleBalance.toFixed(2), updatedAt: new Date() }).where(eq(usersTable.id, wholesale[0].id));
+  const wholesaleBalance = parseFloat(wholesale.balance) + commission;
+  await db.update(usersTable).set({ balance: wholesaleBalance.toFixed(2), updatedAt: new Date() }).where(eq(usersTable.id, wholesale.id));
 
   await db.insert(commissionsTable).values({
     id: randomUUID(),
-    wholesaleId: wholesale[0].id,
+    wholesaleId: wholesale.id,
     retailId: userId,
     transactionId,
     amount: commission.toFixed(2),
@@ -33,19 +55,19 @@ async function creditCommission(userId: string, amount: number, transactionId: s
 
   await db.insert(transactionsTable).values({
     id: randomUUID(),
-    userId: wholesale[0].id,
+    userId: wholesale.id,
     type: "commission_credit",
     amount: commission.toFixed(2),
     status: "completed",
-    description: `Commission from retail transaction`,
+    description: `Commission ${rate}% de la transaction retail`,
   });
 
   await db.insert(notificationsTable).values({
     id: randomUUID(),
-    userId: wholesale[0].id,
+    userId: wholesale.id,
     type: "commission",
     title: "Commission reçue",
-    message: `Vous avez reçu une commission de ${commission.toFixed(2)} DA (${rate}%)`,
+    message: `Commission de ${commission.toFixed(2)} DA (${rate}%) créditée`,
     isRead: false,
   });
 }
@@ -140,5 +162,4 @@ router.get("/flexy/history", requireAuth, async (req: AuthenticatedRequest, res)
   }
 });
 
-export { creditCommission };
 export default router;
