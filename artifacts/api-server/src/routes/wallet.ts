@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { usersTable, transactionsTable, notificationsTable } from "@workspace/db/schema";
+import { usersTable, transactionsTable, notificationsTable, walletsTable } from "@workspace/db/schema";
 import { eq, desc } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import { z } from "zod";
@@ -48,6 +48,14 @@ router.post("/wallet/topup", requireAuth, requireRole("admin"), async (req: Auth
       .update(usersTable)
       .set({ balance: newBalance.toFixed(2), updatedAt: new Date() })
       .where(eq(usersTable.id, userId));
+
+    await db
+      .insert(walletsTable)
+      .values({ id: randomUUID(), userId, balance: newBalance.toFixed(2) })
+      .onConflictDoUpdate({
+        target: walletsTable.userId,
+        set: { balance: newBalance.toFixed(2), updatedAt: new Date() },
+      });
 
     await db.insert(transactionsTable).values({
       id: randomUUID(),

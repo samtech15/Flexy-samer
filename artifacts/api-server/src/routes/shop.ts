@@ -4,6 +4,7 @@ import { usersTable, repairTicketsTable, inventoryTable, salesTable, transaction
 import { eq, desc, and } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import { z } from "zod";
+import PDFDocument from "pdfkit";
 import { requireAuth, type AuthenticatedRequest } from "../lib/auth";
 
 const router: IRouter = Router();
@@ -413,6 +414,113 @@ router.get("/shop/sales/:id/invoice", requireAuth, async (req: AuthenticatedRequ
   } catch (err) {
     req.log.error({ err }, "Failed to generate invoice");
     res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.get("/shop/sales/:id/invoice/pdf", requireAuth, async (req: AuthenticatedRequest, res) => {
+  try {
+    const user = req.user!;
+    const id = String(req.params.id);
+
+    const [sale] = await db
+      .select()
+      .from(salesTable)
+      .where(and(eq(salesTable.id, id), eq(salesTable.userId, user.id)))
+      .limit(1);
+
+    if (!sale) {
+      res.status(404).json({ error: "Sale not found" });
+      return;
+    }
+
+    const [item] = await db
+      .select()
+      .from(inventoryTable)
+      .where(eq(inventoryTable.id, sale.inventoryId))
+      .limit(1);
+
+    const [seller] = await db
+      .select()
+      .from(usersTable)
+      .where(eq(usersTable.id, user.id))
+      .limit(1);
+
+    const invoiceNumber = `INV-${sale.id.slice(0, 8).toUpperCase()}`;
+    const dateStr = new Date(sale.createdAt).toLocaleDateString("fr-DZ", { year: "numeric", month: "long", day: "numeric" });
+
+    const doc = new PDFDocument({ size: "A4", margin: 50 });
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="facture-${invoiceNumber}.pdf"`);
+
+    doc.pipe(res);
+
+    doc.fontSize(22).font("Helvetica-Bold").text("SAMER FLEXY DZ", { align: "center" });
+    doc.fontSize(12).font("Helvetica").text("Plateforme de services télécom & boutique mobile", { align: "center" });
+    doc.moveDown(0.5);
+    doc.moveTo(50, doc.y).lineTo(545, doc.y).strokeColor("#e5e7eb").stroke();
+    doc.moveDown(0.5);
+
+    doc.fontSize(20).font("Helvetica-Bold").text("FACTURE", { align: "right" });
+    doc.fontSize(11).font("Helvetica").text(`N° ${invoiceNumber}`, { align: "right" });
+    doc.fontSize(10).text(`Date: ${dateStr}`, { align: "right" });
+    doc.moveDown(1.5);
+
+    doc.fontSize(11).font("Helvetica-Bold").text("Vendeur:");
+    doc.font("Helvetica").text(seller?.name ?? user.name);
+    if (seller?.referralCode) doc.text(`Code: ${seller.referralCode}`);
+    doc.moveDown(1);
+
+    if (sale.customerName) {
+      doc.font("Helvetica-Bold").text("Client:");
+      doc.font("Helvetica").text(sale.customerName);
+      if (sale.customerPhone) doc.text(`Tél: ${sale.customerPhone}`);
+      doc.moveDown(1);
+    }
+
+    doc.moveTo(50, doc.y).lineTo(545, doc.y).strokeColor("#e5e7eb").stroke();
+    doc.moveDown(0.5);
+
+    const colX = [50, 250, 360, 455];
+    doc.font("Helvetica-Bold").fontSize(11);
+    doc.text("Description", colX[0], doc.y, { width: 190 });
+    doc.text("Qté", colX[1], doc.y, { width: 100 });
+    doc.text("Prix unit.", colX[2], doc.y, { width: 90 });
+    doc.text("Total", colX[3], doc.y, { width: 90, align: "right" });
+    doc.moveDown(0.3);
+    doc.moveTo(50, doc.y).lineTo(545, doc.y).strokeColor("#9ca3af").stroke();
+    doc.moveDown(0.3);
+
+    const itemName = item?.name ?? "Produit";
+    const rowY = doc.y;
+    doc.font("Helvetica").fontSize(10);
+    doc.text(itemName, colX[0], rowY, { width: 190 });
+    doc.text(String(sale.quantity), colX[1], rowY, { width: 100 });
+    doc.text(`${parseFloat(sale.unitPrice).toFixed(2)} DA`, colX[2], rowY, { width: 90 });
+    doc.text(`${parseFloat(sale.totalAmount).toFixed(2)} DA`, colX[3], rowY, { width: 90, align: "right" });
+    doc.moveDown(1.5);
+
+    doc.moveTo(50, doc.y).lineTo(545, doc.y).strokeColor("#e5e7eb").stroke();
+    doc.moveDown(0.5);
+
+    doc.font("Helvetica-Bold").fontSize(13).text(`Total TTC: ${parseFloat(sale.totalAmount).toFixed(2)} DA`, { align: "right" });
+    doc.moveDown(1);
+
+    if (sale.notes) {
+      doc.font("Helvetica").fontSize(10).fillColor("#6b7280").text(`Notes: ${sale.notes}`);
+      doc.moveDown(0.5);
+    }
+
+    doc.moveDown(2);
+    doc.font("Helvetica").fontSize(9).fillColor("#9ca3af").text("Ce document est généré automatiquement par SAMER FLEXY DZ.", { align: "center" });
+    doc.text(`QR: ${invoiceNumber}|${sale.createdAt.toISOString()}|${sale.totalAmount}DA`, { align: "center" });
+
+    doc.end();
+  } catch (err) {
+    req.log.error({ err }, "Failed to generate PDF invoice");
+    if (!res.headersSent) {
+      res.status(500).json({ error: "Internal server error" });
+    }
   }
 });
 

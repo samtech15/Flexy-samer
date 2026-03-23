@@ -14,6 +14,7 @@ import ShopInventoryPage from "@/pages/shop-inventory";
 import ShopSalesPage from "@/pages/shop-sales";
 import WalletPage from "@/pages/wallet";
 import AdminUsersPage from "@/pages/admin-users";
+import AdminProductsPage from "@/pages/admin-products";
 import CommissionsPage from "@/pages/commissions";
 import NotificationsPage from "@/pages/notifications";
 import NotFound from "@/pages/not-found";
@@ -34,6 +35,7 @@ function Router() {
       <Route path="/shop/sales" component={ShopSalesPage} />
       <Route path="/wallet" component={WalletPage} />
       <Route path="/admin/users" component={AdminUsersPage} />
+      <Route path="/admin/products" component={AdminProductsPage} />
       <Route path="/wholesale/commissions" component={CommissionsPage} />
       <Route path="/notifications" component={NotificationsPage} />
       <Route component={NotFound} />

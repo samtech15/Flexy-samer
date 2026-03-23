@@ -53,6 +53,9 @@ function InvoiceDialog({ saleId, onClose }: { saleId: string; onClose: () => voi
     : null;
 
   const handlePrint = () => window.print();
+  const handleDownloadPdf = () => {
+    window.open(`/api/shop/sales/${saleId}/invoice/pdf`, "_blank");
+  };
 
   return (
     <DialogContent className="max-w-lg">
@@ -133,10 +136,16 @@ function InvoiceDialog({ saleId, onClose }: { saleId: string; onClose: () => voi
             <span className="font-mono truncate">{invoice.qrData}</span>
           </div>
 
-          <Button onClick={handlePrint} variant="outline" className="w-full gap-2">
-            <Printer className="h-4 w-4" />
-            Imprimer la facture
-          </Button>
+          <div className="flex gap-2">
+            <Button onClick={handlePrint} variant="outline" className="flex-1 gap-2">
+              <Printer className="h-4 w-4" />
+              Imprimer
+            </Button>
+            <Button onClick={handleDownloadPdf} className="flex-1 gap-2">
+              <FileText className="h-4 w-4" />
+              Télécharger PDF
+            </Button>
+          </div>
         </div>
       )}
     </DialogContent>

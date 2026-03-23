@@ -7,3 +7,4 @@ export * from "./flexy";
 export * from "./shop";
 export * from "./notifications";
 export * from "./invoices";
+export * from "./wallets";
