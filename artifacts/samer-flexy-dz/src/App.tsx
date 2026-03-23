@@ -7,6 +7,8 @@ import { useState } from "react";
 import SmartHomePage from "@/pages/home";
 import LoginPage from "@/pages/auth/login";
 import RegisterPage from "@/pages/auth/register";
+import ForgotPasswordPage from "@/pages/auth/forgot-password";
+import ProfileCompletePage from "@/pages/profile-complete";
 import FlexyPage from "@/pages/flexy";
 import IptvPage from "@/pages/iptv";
 import GamesPage from "@/pages/games";
@@ -20,9 +22,17 @@ import CommissionsPage from "@/pages/commissions";
 import MarkupPage from "@/pages/markup";
 import NotificationsPage from "@/pages/notifications";
 import SettingsPage from "@/pages/settings";
+import TransferPage from "@/pages/transfer";
 import NotFound from "@/pages/not-found";
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 30 * 1000,
+      retry: 1,
+    },
+  },
+});
 
 function WhatsAppIcon() {
   return (
@@ -96,6 +106,8 @@ function Router() {
       <Route path="/" component={SmartHomePage} />
       <Route path="/auth/login" component={LoginPage} />
       <Route path="/auth/register" component={RegisterPage} />
+      <Route path="/auth/forgot-password" component={ForgotPasswordPage} />
+      <Route path="/profile/complete" component={ProfileCompletePage} />
       <Route path="/flexy" component={FlexyPage} />
       <Route path="/iptv" component={IptvPage} />
       <Route path="/games" component={GamesPage} />
@@ -106,6 +118,7 @@ function Router() {
       <Route path="/admin/users" component={AdminUsersPage} />
       <Route path="/admin/products" component={AdminProductsPage} />
       <Route path="/wholesale/commissions" component={CommissionsPage} />
+      <Route path="/wholesale/transfer" component={TransferPage} />
       <Route path="/markup" component={MarkupPage} />
       <Route path="/notifications" component={NotificationsPage} />
       <Route path="/settings" component={SettingsPage} />

@@ -12,7 +12,7 @@ export default function SmartHomePage() {
   useEffect(() => {
     if (isLoading) return;
     if (isAuthenticated && user && !user.profileComplete) {
-      setLocation("/auth/register");
+      setLocation("/profile/complete");
     }
   }, [isLoading, isAuthenticated, user, setLocation]);
 
@@ -29,7 +29,11 @@ export default function SmartHomePage() {
   }
 
   if (user && !user.profileComplete) {
-    return null;
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
   }
 
   return <DashboardPage />;

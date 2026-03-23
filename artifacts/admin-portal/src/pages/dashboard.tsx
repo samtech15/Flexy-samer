@@ -46,7 +46,7 @@ export default function DashboardPage() {
   const [editUserId, setEditUserId] = useState<string | null>(null);
   const [editUserData, setEditUserData] = useState<Record<string, { name: string; shopName: string; phone: string; email: string; commissionRate: string }>>({});
   const [loadingEdit, setLoadingEdit] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"wholesale" | "all">("wholesale");
+  const [activeTab, setActiveTab] = useState<"wholesale" | "all" | "forgot">("wholesale");
   const [showAddUser, setShowAddUser] = useState(false);
   const [loadingAddUser, setLoadingAddUser] = useState(false);
   const [addForm, setAddForm] = useState({ role: "wholesale" as "wholesale" | "retail", name: "", shopName: "", phone: "", email: "", password: "", commissionRate: "5" });
@@ -76,6 +76,16 @@ export default function DashboardPage() {
       return res.json() as Promise<{ users: AppUser[]; total: number }>;
     },
     enabled: activeTab === "all",
+  });
+
+  const { data: forgotData, isLoading: forgotLoading, refetch: refetchForgot } = useQuery({
+    queryKey: ["admin-forgot-requests"],
+    queryFn: async () => {
+      const res = await fetch("/api/admin/forgot-password-requests", { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to load");
+      return res.json() as Promise<{ requests: Array<{ id: string; userId: string; userName: string; userPhone: string | null; userEmail: string | null; userRole: string; status: string; note: string | null; createdAt: string }> }>;
+    },
+    enabled: activeTab === "forgot",
   });
 
   const handleLogout = async () => {
@@ -370,6 +380,12 @@ export default function DashboardPage() {
             >
               كل المستخدمين
             </button>
+            <button
+              onClick={() => setActiveTab("forgot")}
+              className={`px-3 py-1.5 rounded-md text-sm font-medium transition-all ${activeTab === "forgot" ? "bg-amber-500 text-white shadow" : "text-muted-foreground hover:text-foreground"}`}
+            >
+              طلبات كلمة المرور
+            </button>
           </div>
 
           <div className="flex-1 relative">
@@ -473,7 +489,61 @@ export default function DashboardPage() {
           </Card>
         )}
 
+        {/* Forgot Password Requests Tab */}
+        {activeTab === "forgot" && (
+          <Card className="border-border/60 overflow-hidden">
+            <div className="px-5 py-3 bg-amber-500/10 border-b border-amber-500/20 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <KeyRound className="h-4 w-4 text-amber-500" />
+                <span className="text-sm font-semibold text-amber-700 dark:text-amber-400">طلبات استرداد كلمة المرور</span>
+              </div>
+              <button onClick={() => refetchForgot()} className="text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1">
+                <RefreshCw className="h-3 w-3" /> تحديث
+              </button>
+            </div>
+            {forgotLoading ? (
+              <div className="flex items-center justify-center py-16">
+                <Loader2 className="w-6 h-6 animate-spin text-amber-500" />
+              </div>
+            ) : !forgotData?.requests?.length ? (
+              <div className="py-16 text-center text-muted-foreground">
+                <KeyRound className="w-12 h-12 mx-auto mb-3 opacity-30" />
+                <p>لا توجد طلبات استرداد كلمة مرور</p>
+              </div>
+            ) : (
+              <div className="divide-y divide-border/40">
+                {forgotData.requests.map((req) => (
+                  <div key={req.id} className="px-5 py-4 flex items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-full bg-amber-500/10 flex items-center justify-center text-amber-600 font-bold text-sm">
+                        {req.userName?.charAt(0) || "؟"}
+                      </div>
+                      <div>
+                        <p className="font-semibold text-sm">{req.userName}</p>
+                        <p className="text-xs text-muted-foreground">{req.userEmail || req.userPhone || "—"}</p>
+                        {req.note && <p className="text-xs text-muted-foreground mt-0.5 italic">"{req.note}"</p>}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <Badge className={req.userRole === "wholesale" ? "bg-blue-500/10 text-blue-600 border-blue-500/20" : "bg-emerald-500/10 text-emerald-600 border-emerald-500/20"}>
+                        {req.userRole === "wholesale" ? "جملة" : "تجزئة"}
+                      </Badge>
+                      <Badge className={req.status === "pending" ? "bg-amber-500/10 text-amber-600 border-amber-500/20" : "bg-green-500/10 text-green-600 border-green-500/20"}>
+                        {req.status === "pending" ? "قيد الانتظار" : "تم"}
+                      </Badge>
+                      <span className="text-xs text-muted-foreground">
+                        {req.createdAt ? new Date(req.createdAt).toLocaleDateString("ar-DZ") : "—"}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        )}
+
         {/* Users Table */}
+        {activeTab !== "forgot" && (
         <Card className="border-border/60 overflow-hidden">
           {isLoading ? (
             <div className="flex items-center justify-center py-16">
@@ -742,6 +812,7 @@ export default function DashboardPage() {
             </div>
           )}
         </Card>
+        )}
 
         <p className="text-center text-xs text-muted-foreground">
           هذه اللوحة مخصصة للمطور فقط • سامر فليكسي DZ

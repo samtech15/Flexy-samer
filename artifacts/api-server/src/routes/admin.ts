@@ -4,9 +4,10 @@ import {
   usersTable, transactionsTable, commissionsTable,
   walletsTable, inventoryTable, invoicesTable, salesTable, repairTicketsTable,
   flexyRechargesTable, gamePurchasesTable, iptvSubscriptionsTable, notificationsTable,
+  forgotPasswordRequestsTable,
 } from "@workspace/db/schema";
 import { eq, sql, desc, or } from "drizzle-orm";
-import { requireAuth, requireRole, type AuthenticatedRequest } from "../lib/auth";
+import { requireAuth, requireRole, syncWalletBalance, type AuthenticatedRequest } from "../lib/auth";
 import bcrypt from "bcryptjs";
 import { sendActivationEmail } from "../lib/email";
 
@@ -105,6 +106,30 @@ router.post("/admin/wholesale-users/:userId/top-up", requireAuth, requireRole("a
       })
       .where(eq(usersTable.id, userId))
       .returning();
+
+    await syncWalletBalance(userId, updated.balance);
+
+    await db.insert(transactionsTable).values({
+      id: crypto.randomUUID(),
+      userId,
+      type: "wallet_topup",
+      amount: amountNum.toFixed(2),
+      description: amountNum > 0
+        ? `شحن رصيد من المطور: ${amountNum.toFixed(2)} DA${note ? ` — ${note}` : ""}`
+        : `إنقاص رصيد من المطور: ${Math.abs(amountNum).toFixed(2)} DA${note ? ` — ${note}` : ""}`,
+      status: "completed",
+    });
+
+    await db.insert(notificationsTable).values({
+      id: crypto.randomUUID(),
+      userId,
+      type: "transaction",
+      title: amountNum > 0 ? "تم شحن رصيدك" : "تم خصم من رصيدك",
+      message: amountNum > 0
+        ? `تمت إضافة ${amountNum.toFixed(2)} DA إلى رصيدك بواسطة المطور. رصيدك الحالي: ${updated.balance} DA`
+        : `تم خصم ${Math.abs(amountNum).toFixed(2)} DA من رصيدك بواسطة المطور. رصيدك الحالي: ${updated.balance} DA`,
+      isRead: false,
+    });
 
     const { passwordHash: _ph, ...safe } = updated;
     const action = amountNum > 0 ? `شحن ${amountNum.toFixed(2)} DA` : `إنقاص ${Math.abs(amountNum).toFixed(2)} DA`;
@@ -265,6 +290,36 @@ router.delete("/admin/users/:userId", requireAuth, requireRole("admin"), async (
     res.json({ message: `تم حذف حساب ${target.name} بنجاح` });
   } catch (err) {
     req.log.error({ err }, "Failed to delete user");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.get("/admin/forgot-password-requests", requireAuth, requireRole("admin"), async (req: AuthenticatedRequest, res) => {
+  try {
+    const requests = await db
+      .select({
+        id: forgotPasswordRequestsTable.id,
+        userId: forgotPasswordRequestsTable.userId,
+        userName: usersTable.name,
+        userPhone: forgotPasswordRequestsTable.phone,
+        userEmail: forgotPasswordRequestsTable.email,
+        userRole: forgotPasswordRequestsTable.role,
+        status: forgotPasswordRequestsTable.isResolved,
+        note: forgotPasswordRequestsTable.note,
+        createdAt: forgotPasswordRequestsTable.createdAt,
+      })
+      .from(forgotPasswordRequestsTable)
+      .leftJoin(usersTable, eq(forgotPasswordRequestsTable.userId, usersTable.id))
+      .orderBy(desc(forgotPasswordRequestsTable.createdAt));
+
+    const mapped = requests.map((r) => ({
+      ...r,
+      status: r.status ? "resolved" : "pending",
+    }));
+
+    res.json({ requests: mapped });
+  } catch (err) {
+    req.log.error({ err }, "Failed to list forgot-password requests");
     res.status(500).json({ error: "Internal server error" });
   }
 });

@@ -9,3 +9,4 @@ export * from "./notifications";
 export * from "./invoices";
 export * from "./wallets";
 export * from "./sessions";
+export * from "./forgot-password";

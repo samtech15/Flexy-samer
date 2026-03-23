@@ -1,6 +1,6 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { db } from "@workspace/db";
-import { usersTable, transactionsTable, commissionsTable } from "@workspace/db/schema";
+import { usersTable, transactionsTable, commissionsTable, forgotPasswordRequestsTable, walletsTable, notificationsTable } from "@workspace/db/schema";
 import { eq, sum, count, desc, gte, and, sql, or } from "drizzle-orm";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
@@ -10,6 +10,8 @@ import {
   createSession,
   generateReferralCode,
   requireAuth,
+  requireRole,
+  syncWalletBalance,
   SESSION_COOKIE,
   SESSION_TTL,
   type SessionData,
@@ -120,7 +122,7 @@ router.post("/auth/register", async (req: Request, res: Response) => {
       referredBy: referredById,
       commissionRate: "2",
       isActive: false,
-      profileComplete: true,
+      profileComplete: false,
     })
     .returning();
 
@@ -428,6 +430,214 @@ router.patch("/markup/config", requireAuth, async (req: AuthenticatedRequest, re
     req.log?.error({ err }, "Failed to update markup config");
     res.status(500).json({ error: "Internal server error" });
   }
+});
+
+router.post("/auth/forgot-password", async (req: Request, res: Response) => {
+  const { emailOrPhone } = req.body as { emailOrPhone: string };
+  if (!emailOrPhone?.trim()) {
+    res.status(400).json({ error: "Bad Request", message: "يرجى إدخال البريد الإلكتروني أو رقم الهاتف" });
+    return;
+  }
+
+  const [user] = await db
+    .select()
+    .from(usersTable)
+    .where(or(eq(usersTable.email, emailOrPhone.trim()), eq(usersTable.phone, emailOrPhone.trim())))
+    .limit(1);
+
+  if (!user) {
+    res.json({ success: true, message: "إذا كان الحساب موجوداً، سيتم معالجة طلبك" });
+    return;
+  }
+
+  await db.insert(forgotPasswordRequestsTable).values({
+    id: crypto.randomUUID(),
+    userId: user.id,
+    phone: user.phone,
+    email: user.email,
+    role: user.role,
+    isResolved: false,
+  });
+
+  if (user.role === "wholesale") {
+    res.json({
+      success: true,
+      message: "تم إرسال طلبك إلى المطور. سيتواصل معك عبر واتساب خلال 24 ساعة.",
+    });
+  } else {
+    const [wholesaler] = user.referredBy
+      ? await db.select().from(usersTable).where(eq(usersTable.id, user.referredBy)).limit(1)
+      : [];
+
+    await db.insert(notificationsTable).values({
+      id: crypto.randomUUID(),
+      userId: wholesaler?.id ?? user.id,
+      type: "system",
+      title: "طلب استرداد كلمة المرور",
+      message: `${user.name} يطلب مساعدة لاسترداد كلمة المرور. تواصل معه على: ${user.phone ?? user.email}`,
+      isRead: false,
+    });
+
+    res.json({
+      success: true,
+      message: "تم إرسال طلبك. تواصل مع تاجر الجملة الخاص بك أو المطور.",
+    });
+  }
+});
+
+router.patch("/auth/complete-profile", requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  const schema = z.object({
+    wilaya: z.string().min(1, "الولاية مطلوبة"),
+    municipality: z.string().min(1, "البلدية مطلوبة"),
+    address: z.string().min(5, "العنوان الكامل مطلوب (5 أحرف على الأقل)"),
+  });
+
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid request", message: parsed.error.errors[0]?.message });
+    return;
+  }
+
+  const { wilaya, municipality, address } = parsed.data;
+
+  await db.update(usersTable).set({
+    wilaya, municipality, address,
+    profileComplete: true,
+    updatedAt: new Date(),
+  }).where(eq(usersTable.id, req.user!.id));
+
+  res.json({ success: true, message: "تم حفظ بياناتك بنجاح" });
+});
+
+router.post("/wholesale/transfer", requireAuth, requireRole("wholesale"), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const schema = z.object({
+      targetUserId: z.string().min(1, "يرجى تحديد تاجر التجزئة"),
+      amount: z.number().positive("يجب أن يكون المبلغ موجباً"),
+      note: z.string().optional(),
+    });
+
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid request", message: parsed.error.errors[0]?.message });
+      return;
+    }
+
+    const { targetUserId, amount, note } = parsed.data;
+
+    const [sender] = await db.select().from(usersTable).where(eq(usersTable.id, req.user!.id)).limit(1);
+    if (!sender) { res.status(404).json({ error: "Not Found" }); return; }
+
+    if (parseFloat(sender.balance) < amount) {
+      res.status(400).json({ error: "Bad Request", message: `رصيدك غير كافٍ. رصيدك الحالي: ${parseFloat(sender.balance).toFixed(2)} DA` });
+      return;
+    }
+
+    const [target] = await db.select().from(usersTable).where(eq(usersTable.id, targetUserId)).limit(1);
+    if (!target || target.role !== "retail") {
+      res.status(404).json({ error: "Not Found", message: "تاجر التجزئة غير موجود" });
+      return;
+    }
+
+    if (target.referredBy !== req.user!.id) {
+      res.status(403).json({ error: "Forbidden", message: "لا يمكنك تحويل رصيد لتاجر تجزئة ليس ضمن شبكتك" });
+      return;
+    }
+
+    const [updatedSender] = await db.update(usersTable).set({
+      balance: sql`${usersTable.balance} - ${amount.toFixed(2)}`,
+      updatedAt: new Date(),
+    }).where(eq(usersTable.id, sender.id)).returning();
+
+    const [updatedTarget] = await db.update(usersTable).set({
+      balance: sql`${usersTable.balance} + ${amount.toFixed(2)}`,
+      updatedAt: new Date(),
+    }).where(eq(usersTable.id, targetUserId)).returning();
+
+    await syncWalletBalance(sender.id, updatedSender.balance);
+    await syncWalletBalance(targetUserId, updatedTarget.balance);
+
+    const txDesc = note ? `${note}` : `تحويل رصيد من ${sender.name}`;
+    await db.insert(transactionsTable).values([
+      {
+        id: crypto.randomUUID(), userId: sender.id, type: "transfer_out",
+        amount: `-${amount.toFixed(2)}`,
+        description: `تحويل ${amount.toFixed(2)} DA إلى ${target.name}${note ? ` — ${note}` : ""}`,
+        status: "completed",
+      },
+      {
+        id: crypto.randomUUID(), userId: targetUserId, type: "transfer_in",
+        amount: amount.toFixed(2),
+        description: txDesc,
+        status: "completed",
+      },
+    ]);
+
+    await db.insert(notificationsTable).values({
+      id: crypto.randomUUID(),
+      userId: targetUserId,
+      type: "transaction",
+      title: "تم شحن رصيدك",
+      message: `تمت إضافة ${amount.toFixed(2)} DA إلى رصيدك من ${sender.name}. رصيدك الحالي: ${updatedTarget.balance} DA`,
+      isRead: false,
+    });
+
+    const { passwordHash: _s, ...safeSender } = updatedSender;
+    res.json({
+      success: true,
+      message: `تم تحويل ${amount.toFixed(2)} DA إلى ${target.name} بنجاح`,
+      senderBalance: updatedSender.balance,
+      sender: safeSender,
+    });
+  } catch (err) {
+    req.log?.error({ err }, "Failed to transfer balance");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.get("/wholesale/retail-users", requireAuth, requireRole("wholesale"), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const retailers = await db.select().from(usersTable)
+      .where(and(eq(usersTable.referredBy, req.user!.id), eq(usersTable.role, "retail")))
+      .orderBy(desc(usersTable.createdAt));
+
+    const safe = retailers.map(({ passwordHash: _ph, ...u }) => u);
+    res.json({ users: safe, total: safe.length });
+  } catch (err) {
+    req.log?.error({ err }, "Failed to list retail users");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.get("/admin/forgot-password-requests", requireAuth, requireRole("admin"), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const requests = await db.select({
+      id: forgotPasswordRequestsTable.id,
+      userId: forgotPasswordRequestsTable.userId,
+      phone: forgotPasswordRequestsTable.phone,
+      email: forgotPasswordRequestsTable.email,
+      role: forgotPasswordRequestsTable.role,
+      isResolved: forgotPasswordRequestsTable.isResolved,
+      createdAt: forgotPasswordRequestsTable.createdAt,
+      userName: usersTable.name,
+      userShopName: usersTable.shopName,
+    })
+    .from(forgotPasswordRequestsTable)
+    .leftJoin(usersTable, eq(forgotPasswordRequestsTable.userId, usersTable.id))
+    .orderBy(desc(forgotPasswordRequestsTable.createdAt))
+    .limit(50);
+
+    res.json({ requests });
+  } catch (err) {
+    req.log?.error({ err }, "Failed to get forgot password requests");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.patch("/admin/forgot-password-requests/:id/resolve", requireAuth, requireRole("admin"), async (req: AuthenticatedRequest, res: Response) => {
+  const { id } = req.params;
+  await db.update(forgotPasswordRequestsTable).set({ isResolved: true, resolvedAt: new Date() }).where(eq(forgotPasswordRequestsTable.id, id));
+  res.json({ success: true });
 });
 
 export default router;

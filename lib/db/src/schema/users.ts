@@ -21,6 +21,9 @@ export const usersTable = pgTable("users", {
   pinEnabled: boolean("pin_enabled").notNull().default(false),
   pinCode: text("pin_code"),
   markupConfig: jsonb("markup_config").$type<{ flexy?: number; iptv?: number; games?: number; default?: number }>(),
+  wilaya: text("wilaya"),
+  municipality: text("municipality"),
+  address: text("address"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

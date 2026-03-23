@@ -18,7 +18,8 @@ import {
   Sun,
   Store,
   Languages,
-  Settings
+  Settings,
+  ArrowLeftRight
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { 
@@ -38,8 +39,13 @@ import { Button } from "@/components/ui/button";
 import { useEffect, useState } from "react";
 
 export function AppSidebar() {
-  const [location] = useLocation();
+  const [location, setLocation] = useLocation();
   const { user, logout } = useAuth();
+
+  const handleLogout = () => {
+    setLocation("/auth/login");
+    setTimeout(() => logout(), 50);
+  };
   const { setOpenMobile } = useSidebar();
   const [isDark, setIsDark] = useState(false);
   const [isRtl, setIsRtl] = useState(true);
@@ -84,6 +90,7 @@ export function AppSidebar() {
 
   const wholesaleItems = [
     { title: "شبكتي", url: "/wholesale/commissions", icon: Network, roles: ["wholesale", "admin"] },
+    { title: "تحويل الرصيد", url: "/wholesale/transfer", icon: ArrowLeftRight, roles: ["wholesale"] },
     { title: "هوامش الربح", url: "/markup", icon: TrendingUp, roles: ["wholesale"] },
   ];
 
@@ -240,7 +247,7 @@ export function AppSidebar() {
           <Button variant="outline" size="icon" onClick={toggleDirection} className="flex-1 group-data-[collapsible=icon]:flex-none" title={isRtl ? "تبديل للغة الفرنسية" : "تبديل للغة العربية"}>
             <Languages className="h-4 w-4" />
           </Button>
-          <Button variant="outline" size="icon" onClick={logout} className="flex-1 group-data-[collapsible=icon]:flex-none text-destructive hover:text-destructive">
+          <Button variant="outline" size="icon" onClick={handleLogout} className="flex-1 group-data-[collapsible=icon]:flex-none text-destructive hover:text-destructive">
             <LogOut className="h-4 w-4" />
           </Button>
         </div>

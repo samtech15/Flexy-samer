@@ -8,7 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import {
   Store, UserCircle2, Smartphone, Phone, Mail, Building2,
-  ArrowLeft, Lock, Eye, EyeOff, Loader2, ShieldCheck, Clock, CheckCircle2,
+  ArrowLeft, ArrowRight, Lock, Eye, EyeOff, Loader2, ShieldCheck, Clock, CheckCircle2,
 } from "lucide-react";
 import { motion } from "framer-motion";
 
@@ -163,9 +163,18 @@ export default function RegisterPage() {
         className="w-full max-w-xl relative z-10"
       >
         <div className="text-center mb-6">
-          <div className="inline-flex items-center gap-2 bg-card border border-border rounded-full px-4 py-2 mb-4 shadow-sm">
-            <Smartphone className="h-4 w-4 text-primary" />
-            <span className="text-sm font-medium">سامر فليكسي DZ</span>
+          <div className="flex items-center justify-between mb-4">
+            <Link href="/auth/login">
+              <button className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">
+                <ArrowRight className="h-4 w-4" />
+                تسجيل الدخول
+              </button>
+            </Link>
+            <div className="inline-flex items-center gap-2 bg-card border border-border rounded-full px-4 py-2 shadow-sm">
+              <Smartphone className="h-4 w-4 text-primary" />
+              <span className="text-sm font-medium">سامر فليكسي DZ</span>
+            </div>
+            <div className="w-20" />
           </div>
           <h1 className="text-3xl font-display font-black mb-2">إنشاء حساب جديد</h1>
           <p className="text-muted-foreground">أدخل معلومات متجرك للبدء</p>

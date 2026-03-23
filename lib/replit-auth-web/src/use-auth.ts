@@ -13,6 +13,9 @@ export interface AuthUser {
   commissionRate: string;
   isActive: boolean;
   profileComplete: boolean;
+  wilaya?: string | null;
+  municipality?: string | null;
+  address?: string | null;
 }
 
 export interface AuthState {

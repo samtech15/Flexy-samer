@@ -6,7 +6,7 @@ import { useEffect } from "react";
 import LoginPage from "@/pages/login";
 import DashboardPage from "@/pages/dashboard";
 
-const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30 * 1000 } } });
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 

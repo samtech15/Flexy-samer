@@ -10,6 +10,8 @@ export const transactionTypeEnum = pgEnum("transaction_type", [
   "game_topup",
   "shop_sale",
   "commission_credit",
+  "transfer_out",
+  "transfer_in",
 ]);
 
 export const transactionStatusEnum = pgEnum("transaction_status", [

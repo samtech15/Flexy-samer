@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
-import { Smartphone, Phone, Lock, Eye, EyeOff, Loader2 } from "lucide-react";
+import { Smartphone, Phone, Lock, Eye, EyeOff, Loader2, ArrowRight } from "lucide-react";
 import { motion } from "framer-motion";
 
 const REMEMBER_KEY = "flexy_remember_email";
@@ -103,9 +103,18 @@ export default function LoginPage() {
         className="w-full max-w-md relative z-10"
       >
         <div className="text-center mb-6">
-          <div className="inline-flex items-center gap-2 bg-card border border-border rounded-full px-4 py-2 mb-4 shadow-sm">
-            <Smartphone className="h-4 w-4 text-primary" />
-            <span className="text-sm font-medium">سامر فليكسي DZ</span>
+          <div className="flex items-center justify-between mb-4">
+            <Link href="/">
+              <button className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">
+                <ArrowRight className="h-4 w-4" />
+                الرئيسية
+              </button>
+            </Link>
+            <div className="inline-flex items-center gap-2 bg-card border border-border rounded-full px-4 py-2 shadow-sm">
+              <Smartphone className="h-4 w-4 text-primary" />
+              <span className="text-sm font-medium">سامر فليكسي DZ</span>
+            </div>
+            <div className="w-16" />
           </div>
           <h1 className="text-3xl font-display font-black mb-2">تسجيل الدخول</h1>
           <p className="text-muted-foreground">أدخل بريدك الإلكتروني أو رقم هاتفك</p>
@@ -188,7 +197,13 @@ export default function LoginPage() {
             </Button>
           </form>
 
-          <div className="mt-6 text-center text-sm text-muted-foreground">
+          <div className="mt-4 text-center">
+            <Link href="/auth/forgot-password" className="text-sm text-muted-foreground hover:text-primary transition-colors">
+              نسيت كلمة المرور؟
+            </Link>
+          </div>
+
+          <div className="mt-4 text-center text-sm text-muted-foreground">
             ليس لديك حساب؟{" "}
             <Link href="/auth/register" className="text-primary font-semibold hover:underline">
               إنشاء حساب جديد
