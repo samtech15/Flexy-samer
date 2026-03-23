@@ -61,6 +61,63 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /auth/profile:
+    patch:
+      operationId: updateProfile
+      tags: [auth]
+      summary: Update own profile (name)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProfileRequest"
+      responses:
+        "200":
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/login:
+    get:
+      operationId: login
+      tags: [auth]
+      summary: Redirect to Replit OAuth login
+      parameters:
+        - name: return
+          in: query
+          schema:
+            type: string
+      responses:
+        "302":
+          description: Redirect to Replit OAuth
+
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Logout current user
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                required:
+                  - success
+
   /auth/register:
     post:
       operationId: register
@@ -114,6 +171,29 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UserListResponse"
+    post:
+      operationId: createUser
+      tags: [users]
+      summary: Create a new user (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateUserRequest"
+      responses:
+        "201":
+          description: Created user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
   /users/{id}:
     get:
@@ -162,6 +242,31 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/User"
+    delete:
+      operationId: deleteUser
+      tags: [users]
+      summary: Deactivate a user (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: User deactivated
+        "400":
+          description: Cannot delete own account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
   /wallet/balance:
     get:
@@ -673,6 +778,57 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /shop/sales/{id}/invoice:
+    get:
+      operationId: getSaleInvoice
+      tags: [shop]
+      summary: Get or generate invoice for a sale
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Invoice data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvoiceData"
+        "404":
+          description: Sale not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /shop/sales/{id}/invoice/pdf:
+    get:
+      operationId: getSaleInvoicePdf
+      tags: [shop]
+      summary: Download PDF invoice for a sale
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: PDF file
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: Sale not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /commissions:
     get:
       operationId: listCommissions
@@ -882,6 +1038,100 @@ components:
           type: string
         isActive:
           type: boolean
+
+    UpdateProfileRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+
+    CreateUserRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum: [admin, wholesale, retail]
+          default: retail
+        commissionRate:
+          type: string
+          default: "2"
+      required:
+        - name
+        - email
+
+    InvoiceData:
+      type: object
+      properties:
+        invoiceNumber:
+          type: string
+        saleId:
+          type: string
+        date:
+          type: string
+          format: date-time
+        seller:
+          type: object
+          properties:
+            name:
+              type: string
+            referralCode:
+              type: string
+              nullable: true
+          required:
+            - name
+            - referralCode
+        customer:
+          type: object
+          properties:
+            name:
+              type: string
+            phone:
+              type: string
+              nullable: true
+          required:
+            - name
+            - phone
+        item:
+          type: object
+          properties:
+            name:
+              type: string
+            category:
+              type: string
+              nullable: true
+            quantity:
+              type: integer
+            unitPrice:
+              type: string
+            totalAmount:
+              type: string
+          required:
+            - name
+            - category
+            - quantity
+            - unitPrice
+            - totalAmount
+        notes:
+          type: string
+          nullable: true
+        qrData:
+          type: string
+      required:
+        - invoiceNumber
+        - saleId
+        - date
+        - seller
+        - customer
+        - item
+        - notes
+        - qrData
 
     WalletBalance:
       type: object

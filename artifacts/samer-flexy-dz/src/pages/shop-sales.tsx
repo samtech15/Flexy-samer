@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -27,26 +27,26 @@ function InvoiceDialog({ saleId, onClose }: { saleId: string; onClose: () => voi
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchInvoice = async () => {
+  useEffect(() => {
+    let cancelled = false;
     setLoading(true);
     setError(null);
-    try {
-      const res = await fetch(`/api/shop/sales/${saleId}/invoice`, {
-        credentials: "include",
+    fetch(`/api/shop/sales/${saleId}/invoice`, { credentials: "include" })
+      .then((res) => {
+        if (!res.ok) throw new Error("Invoice not found");
+        return res.json() as Promise<InvoiceData>;
+      })
+      .then((data) => {
+        if (!cancelled) setInvoice(data);
+      })
+      .catch(() => {
+        if (!cancelled) setError("Failed to load invoice");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
       });
-      if (!res.ok) throw new Error("Invoice not found");
-      const data = await res.json() as InvoiceData;
-      setInvoice(data);
-    } catch {
-      setError("Failed to load invoice");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  if (!invoice && !loading && !error) {
-    fetchInvoice();
-  }
+    return () => { cancelled = true; };
+  }, [saleId]);
 
   const qrUrl = invoice
     ? `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(invoice.qrData)}`

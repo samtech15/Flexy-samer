@@ -48,7 +48,13 @@ export interface UserListResponse {
   limit: number;
 }
 
-export type RegisterRequestRole = "wholesale" | "retail";
+export type RegisterRequestRole =
+  (typeof RegisterRequestRole)[keyof typeof RegisterRequestRole];
+
+export const RegisterRequestRole = {
+  wholesale: "wholesale",
+  retail: "retail",
+} as const;
 
 export interface RegisterRequest {
   referralCode?: string | null;
@@ -69,6 +75,57 @@ export interface UpdateUserRequest {
   role?: UpdateUserRequestRole;
   commissionRate?: string;
   isActive?: boolean;
+}
+
+export interface UpdateProfileRequest {
+  /** @minLength 1 */
+  name?: string;
+}
+
+export type CreateUserRequestRole =
+  (typeof CreateUserRequestRole)[keyof typeof CreateUserRequestRole];
+
+export const CreateUserRequestRole = {
+  admin: "admin",
+  wholesale: "wholesale",
+  retail: "retail",
+} as const;
+
+export interface CreateUserRequest {
+  /** @minLength 1 */
+  name: string;
+  email: string;
+  role?: CreateUserRequestRole;
+  commissionRate?: string;
+}
+
+export type InvoiceDataSeller = {
+  name: string;
+  referralCode: string | null;
+};
+
+export type InvoiceDataCustomer = {
+  name: string;
+  phone: string | null;
+};
+
+export type InvoiceDataItem = {
+  name: string;
+  category: string | null;
+  quantity: number;
+  unitPrice: string;
+  totalAmount: string;
+};
+
+export interface InvoiceData {
+  invoiceNumber: string;
+  saleId: string;
+  date: string;
+  seller: InvoiceDataSeller;
+  customer: InvoiceDataCustomer;
+  item: InvoiceDataItem;
+  notes: string | null;
+  qrData: string;
 }
 
 export interface WalletBalance {
@@ -452,6 +509,14 @@ export interface DashboardStats {
   recentTransactions: Transaction[];
   monthlyData: DashboardStatsMonthlyDataItem[];
 }
+
+export type LoginParams = {
+  return?: string;
+};
+
+export type Logout200 = {
+  success: boolean;
+};
 
 export type ListUsersParams = {
   role?: ListUsersRole;

@@ -27,7 +27,44 @@ export const GetMeResponse = zod.object({
   referredBy: zod.string().nullish(),
   commissionRate: zod.string(),
   isActive: zod.boolean(),
+  profileComplete: zod.boolean(),
   createdAt: zod.date(),
+});
+
+/**
+ * @summary Update own profile (name)
+ */
+
+export const UpdateProfileBody = zod.object({
+  name: zod.string().min(1).optional(),
+});
+
+export const UpdateProfileResponse = zod.object({
+  id: zod.string(),
+  name: zod.string(),
+  email: zod.string(),
+  role: zod.enum(["admin", "wholesale", "retail"]),
+  balance: zod.string(),
+  referralCode: zod.string().nullish(),
+  referredBy: zod.string().nullish(),
+  commissionRate: zod.string(),
+  isActive: zod.boolean(),
+  profileComplete: zod.boolean(),
+  createdAt: zod.date(),
+});
+
+/**
+ * @summary Redirect to Replit OAuth login
+ */
+export const LoginQueryParams = zod.object({
+  return: zod.coerce.string().optional(),
+});
+
+/**
+ * @summary Logout current user
+ */
+export const LogoutResponse = zod.object({
+  success: zod.boolean(),
 });
 
 /**
@@ -35,6 +72,7 @@ export const GetMeResponse = zod.object({
  */
 export const RegisterBody = zod.object({
   referralCode: zod.string().nullish(),
+  role: zod.enum(["wholesale", "retail"]).optional(),
 });
 
 export const RegisterResponse = zod.object({
@@ -47,6 +85,7 @@ export const RegisterResponse = zod.object({
   referredBy: zod.string().nullish(),
   commissionRate: zod.string(),
   isActive: zod.boolean(),
+  profileComplete: zod.boolean(),
   createdAt: zod.date(),
 });
 
@@ -74,12 +113,29 @@ export const ListUsersResponse = zod.object({
       referredBy: zod.string().nullish(),
       commissionRate: zod.string(),
       isActive: zod.boolean(),
+      profileComplete: zod.boolean(),
       createdAt: zod.date(),
     }),
   ),
   total: zod.number(),
   page: zod.number(),
   limit: zod.number(),
+});
+
+/**
+ * @summary Create a new user (admin only)
+ */
+
+export const createUserBodyRoleDefault = `retail`;
+export const createUserBodyCommissionRateDefault = `2`;
+
+export const CreateUserBody = zod.object({
+  name: zod.string().min(1),
+  email: zod.string().email(),
+  role: zod
+    .enum(["admin", "wholesale", "retail"])
+    .default(createUserBodyRoleDefault),
+  commissionRate: zod.string().default(createUserBodyCommissionRateDefault),
 });
 
 /**
@@ -99,6 +155,7 @@ export const GetUserResponse = zod.object({
   referredBy: zod.string().nullish(),
   commissionRate: zod.string(),
   isActive: zod.boolean(),
+  profileComplete: zod.boolean(),
   createdAt: zod.date(),
 });
 
@@ -126,7 +183,15 @@ export const UpdateUserResponse = zod.object({
   referredBy: zod.string().nullish(),
   commissionRate: zod.string(),
   isActive: zod.boolean(),
+  profileComplete: zod.boolean(),
   createdAt: zod.date(),
+});
+
+/**
+ * @summary Deactivate a user (admin only)
+ */
+export const DeleteUserParams = zod.object({
+  id: zod.coerce.string(),
 });
 
 /**
@@ -668,6 +733,43 @@ export const CreateSaleBody = zod.object({
 });
 
 /**
+ * @summary Get or generate invoice for a sale
+ */
+export const GetSaleInvoiceParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const GetSaleInvoiceResponse = zod.object({
+  invoiceNumber: zod.string(),
+  saleId: zod.string(),
+  date: zod.date(),
+  seller: zod.object({
+    name: zod.string(),
+    referralCode: zod.string().nullable(),
+  }),
+  customer: zod.object({
+    name: zod.string(),
+    phone: zod.string().nullable(),
+  }),
+  item: zod.object({
+    name: zod.string(),
+    category: zod.string().nullable(),
+    quantity: zod.number(),
+    unitPrice: zod.string(),
+    totalAmount: zod.string(),
+  }),
+  notes: zod.string().nullable(),
+  qrData: zod.string(),
+});
+
+/**
+ * @summary Download PDF invoice for a sale
+ */
+export const GetSaleInvoicePdfParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+/**
  * @summary List commissions for current wholesale user
  */
 export const ListCommissionsResponse = zod.object({
@@ -690,6 +792,7 @@ export const ListCommissionsResponse = zod.object({
           referredBy: zod.string().nullish(),
           commissionRate: zod.string(),
           isActive: zod.boolean(),
+          profileComplete: zod.boolean(),
           createdAt: zod.date(),
         })
         .optional(),
@@ -725,6 +828,7 @@ export const GetRetailUsersResponse = zod.object({
       referredBy: zod.string().nullish(),
       commissionRate: zod.string(),
       isActive: zod.boolean(),
+      profileComplete: zod.boolean(),
       createdAt: zod.date(),
     }),
   ),

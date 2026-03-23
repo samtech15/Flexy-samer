@@ -5,7 +5,9 @@
  * SAMER FLEXY DZ API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { RegisterRequestRole } from "./registerRequestRole";
 
 export interface RegisterRequest {
   referralCode?: string | null;
+  role?: RegisterRequestRole;
 }

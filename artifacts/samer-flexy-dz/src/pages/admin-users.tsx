@@ -1,6 +1,6 @@
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Card } from "@/components/ui/card";
-import { useListUsers, useUpdateUser, useTopupWallet, UserRole } from "@workspace/api-client-react";
+import { useListUsers, useUpdateUser, useTopupWallet, useCreateUser, useDeleteUser, UserRole } from "@workspace/api-client-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useState } from "react";
 import { useToast } from "@/hooks/use-toast";
-import { Users, MoreVertical, Wallet } from "lucide-react";
+import { Users, MoreVertical, Wallet, Plus, Trash2 } from "lucide-react";
 import { format } from "date-fns";
 
 export default function AdminUsersPage() {
@@ -20,6 +20,11 @@ export default function AdminUsersPage() {
   const [topupAmount, setTopupAmount] = useState("");
   const [editRole, setEditRole] = useState<UserRole>("retail");
   const [editRate, setEditRate] = useState("");
+
+  const [newName, setNewName] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [newRole, setNewRole] = useState<UserRole>("retail");
+  const [createDialogOpen, setCreateDialogOpen] = useState(false);
 
   const { mutate: topup } = useTopupWallet({
     mutation: {
@@ -40,12 +45,48 @@ export default function AdminUsersPage() {
     }
   });
 
+  const { mutate: createUser, isPending: isCreating } = useCreateUser({
+    mutation: {
+      onSuccess: () => {
+        toast({ title: "User created successfully" });
+        refetch();
+        setCreateDialogOpen(false);
+        setNewName("");
+        setNewEmail("");
+        setNewRole("retail");
+      },
+      onError: () => {
+        toast({ title: "Failed to create user", variant: "destructive" });
+      }
+    }
+  });
+
+  const { mutate: deleteUser } = useDeleteUser({
+    mutation: {
+      onSuccess: () => {
+        toast({ title: "User deactivated" });
+        refetch();
+      },
+      onError: () => {
+        toast({ title: "Failed to deactivate user", variant: "destructive" });
+      }
+    }
+  });
+
   const handleTopup = (userId: string) => {
     topup({ data: { userId, amount: Number(topupAmount), description: "Admin manual topup" } });
   };
 
   const handleUpdate = (userId: string) => {
     update({ id: userId, data: { role: editRole, commissionRate: editRate } });
+  };
+
+  const handleCreate = () => {
+    if (!newName.trim() || !newEmail.trim()) {
+      toast({ title: "Name and email are required", variant: "destructive" });
+      return;
+    }
+    createUser({ data: { name: newName.trim(), email: newEmail.trim(), role: newRole } });
   };
 
   return (
@@ -59,6 +100,42 @@ export default function AdminUsersPage() {
             </h1>
             <p className="text-muted-foreground mt-2">Manage roles, commission rates, and wallet balances.</p>
           </div>
+
+          <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
+            <DialogTrigger asChild>
+              <Button className="flex items-center gap-2">
+                <Plus className="h-4 w-4" />
+                Add User
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader><DialogTitle>Create New User</DialogTitle></DialogHeader>
+              <div className="space-y-4 py-4">
+                <div className="space-y-2">
+                  <Label>Full Name</Label>
+                  <Input value={newName} onChange={e => setNewName(e.target.value)} placeholder="Ahmed Benali" />
+                </div>
+                <div className="space-y-2">
+                  <Label>Email</Label>
+                  <Input type="email" value={newEmail} onChange={e => setNewEmail(e.target.value)} placeholder="ahmed@example.dz" />
+                </div>
+                <div className="space-y-2">
+                  <Label>Role</Label>
+                  <Select value={newRole} onValueChange={(v) => setNewRole(v as UserRole)}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="retail">Retail Seller</SelectItem>
+                      <SelectItem value="wholesale">Wholesale Seller</SelectItem>
+                      <SelectItem value="admin">Admin</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <Button className="w-full" onClick={handleCreate} disabled={isCreating}>
+                  {isCreating ? "Creating..." : "Create User"}
+                </Button>
+              </div>
+            </DialogContent>
+          </Dialog>
         </div>
 
         <Card className="overflow-hidden border-border/50 shadow-md">
@@ -75,11 +152,12 @@ export default function AdminUsersPage() {
               </thead>
               <tbody className="divide-y divide-border/50">
                 {data?.users.map(user => (
-                  <tr key={user.id} className="hover:bg-muted/20">
+                  <tr key={user.id} className={`hover:bg-muted/20 ${!user.isActive ? "opacity-50" : ""}`}>
                     <td className="px-6 py-4">
                       <div className="font-semibold text-foreground">{user.name}</div>
                       <div className="text-xs text-muted-foreground">{user.email}</div>
                       {user.referralCode && <div className="text-[10px] text-primary mt-1">Ref: {user.referralCode}</div>}
+                      {!user.isActive && <div className="text-[10px] text-destructive mt-1">Deactivated</div>}
                     </td>
                     <td className="px-6 py-4">
                       <Badge variant={user.role === 'admin' ? 'destructive' : user.role === 'wholesale' ? 'default' : 'secondary'} className="capitalize">
@@ -143,6 +221,22 @@ export default function AdminUsersPage() {
                           </div>
                         </DialogContent>
                       </Dialog>
+
+                      {user.isActive && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-destructive hover:text-destructive"
+                          title="Deactivate user"
+                          onClick={() => {
+                            if (confirm(`Deactivate ${user.name}?`)) {
+                              deleteUser({ id: user.id });
+                            }
+                          }}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      )}
 
                     </td>
                   </tr>
