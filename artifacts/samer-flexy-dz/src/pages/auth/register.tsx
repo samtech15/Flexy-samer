@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
-import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import {
   Store, UserCircle2, Smartphone, Phone, Mail, Building2,
-  ArrowLeft, Lock, Eye, EyeOff, Loader2,
+  ArrowLeft, Lock, Eye, EyeOff, Loader2, ShieldCheck,
 } from "lucide-react";
 import { motion } from "framer-motion";
 
@@ -16,7 +16,6 @@ type RoleOption = "retail" | "wholesale";
 
 export default function RegisterPage() {
   const [, setLocation] = useLocation();
-  const { refresh } = useAuth();
   const { toast } = useToast();
 
   const params = new URLSearchParams(window.location.search);
@@ -30,6 +29,7 @@ export default function RegisterPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [referralCode, setReferralCode] = useState(initialReferral);
+  const [acceptTerms, setAcceptTerms] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -53,6 +53,10 @@ export default function RegisterPage() {
     }
     if (password.length < 8) {
       toast({ title: "كلمة المرور يجب أن تكون 8 أحرف على الأقل", variant: "destructive" });
+      return;
+    }
+    if (!acceptTerms) {
+      toast({ title: "يجب الموافقة على الشروط والأحكام للمتابعة", variant: "destructive" });
       return;
     }
 
@@ -84,9 +88,11 @@ export default function RegisterPage() {
         return;
       }
 
-      toast({ title: "تم إنشاء الحساب بنجاح 🎉", description: `مرحباً ${data.user?.name}! يمكنك الآن استخدام المنصة.` });
-      refresh();
-      setLocation("/");
+      toast({
+        title: "تم إنشاء الحساب بنجاح 🎉",
+        description: `مرحباً ${data.user?.name}! سجّل دخولك للبدء.`,
+      });
+      setLocation(`/auth/login?email=${encodeURIComponent(email.trim())}`);
     } catch {
       toast({ title: "خطأ في الاتصال", description: "تأكد من اتصالك بالإنترنت", variant: "destructive" });
     } finally {
@@ -271,18 +277,18 @@ export default function RegisterPage() {
               >
                 <Label htmlFor="referralCode" className="flex items-center gap-2">
                   <ArrowLeft className="h-4 w-4 text-muted-foreground" />
-                  كود الإحالة (اختياري)
+                  كود إحالة بائع الجملة
                 </Label>
                 <Input
                   id="referralCode"
                   dir="ltr"
                   value={referralCode}
                   onChange={(e) => setReferralCode(e.target.value)}
-                  placeholder="أدخل كود بائع الجملة"
+                  placeholder="أدخل كود بائع الجملة المتعامل معه"
                   className="h-11 text-left uppercase"
                 />
                 <p className="text-xs text-muted-foreground">
-                  إذا أحالك بائع جملة، أدخل كوده لتفعيل العمولات التلقائية
+                  إذا أحالك بائع جملة، أدخل كوده لتفعيل العمولات التلقائية وربط حسابك بشبكته
                 </p>
               </motion.div>
             )}
@@ -296,10 +302,32 @@ export default function RegisterPage() {
               </div>
             )}
 
+            {/* Terms & Conditions */}
+            <div className="rounded-xl border border-border/70 bg-muted/20 p-4">
+              <div className="flex items-start gap-3">
+                <Checkbox
+                  id="terms"
+                  checked={acceptTerms}
+                  onCheckedChange={(v) => setAcceptTerms(!!v)}
+                  className="mt-0.5 shrink-0"
+                />
+                <label htmlFor="terms" className="text-sm leading-relaxed cursor-pointer select-none">
+                  <span className="font-medium flex items-center gap-1.5 mb-1">
+                    <ShieldCheck className="h-3.5 w-3.5 text-primary" />
+                    الموافقة على الشروط والأحكام
+                  </span>
+                  <span className="text-muted-foreground text-xs">
+                    أوافق على شروط استخدام منصة سامر فليكسي DZ وأتعهد باستخدام الخدمات لأغراض تجارية مشروعة
+                    وفقاً للقوانين والتشريعات الجزائرية المعمول بها.
+                  </span>
+                </label>
+              </div>
+            </div>
+
             <Button
               type="submit"
               className="w-full h-12 text-base font-bold shadow-lg shadow-primary/20"
-              disabled={isLoading}
+              disabled={isLoading || !acceptTerms}
             >
               {isLoading ? (
                 <span className="flex items-center gap-2">

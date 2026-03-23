@@ -1,23 +1,36 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import { Smartphone, Phone, Lock, Eye, EyeOff, Loader2 } from "lucide-react";
 import { motion } from "framer-motion";
+
+const REMEMBER_KEY = "flexy_remember_email";
 
 export default function LoginPage() {
   const [, setLocation] = useLocation();
   const { refresh } = useAuth();
   const { toast } = useToast();
 
-  const [emailOrPhone, setEmailOrPhone] = useState("");
+  const params = new URLSearchParams(window.location.search);
+  const prefillEmail = params.get("email") || "";
+
+  const [emailOrPhone, setEmailOrPhone] = useState(
+    prefillEmail || localStorage.getItem(REMEMBER_KEY) || ""
+  );
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(!!localStorage.getItem(REMEMBER_KEY));
   const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    if (prefillEmail) setEmailOrPhone(prefillEmail);
+  }, [prefillEmail]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -44,6 +57,12 @@ export default function LoginPage() {
           variant: "destructive",
         });
         return;
+      }
+
+      if (rememberMe) {
+        localStorage.setItem(REMEMBER_KEY, emailOrPhone.trim());
+      } else {
+        localStorage.removeItem(REMEMBER_KEY);
       }
 
       toast({ title: "مرحباً بعودتك! 👋", description: `أهلاً ${data.user?.name}` });
@@ -136,6 +155,21 @@ export default function LoginPage() {
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
+            </div>
+
+            {/* Remember Me */}
+            <div className="flex items-center gap-3 py-1">
+              <Checkbox
+                id="rememberMe"
+                checked={rememberMe}
+                onCheckedChange={(v) => setRememberMe(!!v)}
+              />
+              <label
+                htmlFor="rememberMe"
+                className="text-sm text-muted-foreground cursor-pointer select-none"
+              >
+                تذكر بريدي الإلكتروني على هذا الجهاز
+              </label>
             </div>
 
             <Button
