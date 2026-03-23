@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "SAMER FLEXY DZ"
+version = "1.0.0"
+id = "artifacts/samer-flexy-dz"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 20136
+
+[services.development]
+run = "pnpm --filter @workspace/samer-flexy-dz run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/samer-flexy-dz", "run", "build" ]
+publicDir = "artifacts/samer-flexy-dz/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "20136"
+BASE_PATH = "/"

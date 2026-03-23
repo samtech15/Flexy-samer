@@ -3,20 +3,37 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: SAMER FLEXY DZ API specification
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: auth
+    description: Authentication operations
+  - name: users
+    description: User management
+  - name: wallet
+    description: Wallet operations
+  - name: flexy
+    description: Flexy recharge operations
+  - name: iptv
+    description: IPTV subscription operations
+  - name: games
+    description: Game top-up operations
+  - name: shop
+    description: Shop management operations
+  - name: commissions
+    description: Commission operations
+  - name: notifications
+    description: Notification operations
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +41,735 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /auth/me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      summary: Get current user
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/register:
+    post:
+      operationId: register
+      tags: [auth]
+      summary: Register or link user with referral
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "200":
+          description: User registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /users:
+    get:
+      operationId: listUsers
+      tags: [users]
+      summary: List all users (admin only)
+      parameters:
+        - name: role
+          in: query
+          schema:
+            type: string
+            enum: [admin, wholesale, retail]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          description: List of users
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserListResponse"
+
+  /users/{id}:
+    get:
+      operationId: getUser
+      tags: [users]
+      summary: Get user by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: User
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      operationId: updateUser
+      tags: [users]
+      summary: Update user
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateUserRequest"
+      responses:
+        "200":
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+
+  /wallet/balance:
+    get:
+      operationId: getWalletBalance
+      tags: [wallet]
+      summary: Get current user wallet balance
+      responses:
+        "200":
+          description: Wallet balance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WalletBalance"
+
+  /wallet/topup:
+    post:
+      operationId: topupWallet
+      tags: [wallet]
+      summary: Top up a user wallet (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WalletTopupRequest"
+      responses:
+        "200":
+          description: Updated wallet
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WalletBalance"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /wallet/transactions:
+    get:
+      operationId: getTransactions
+      tags: [wallet]
+      summary: Get transaction history for current user
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+        - name: type
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Transaction list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionListResponse"
+
+  /flexy/recharge:
+    post:
+      operationId: flexyRecharge
+      tags: [flexy]
+      summary: Perform a Flexy recharge
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FlexyRechargeRequest"
+      responses:
+        "200":
+          description: Recharge completed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FlexyRechargeResponse"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /flexy/history:
+    get:
+      operationId: getFlexyHistory
+      tags: [flexy]
+      summary: Get Flexy recharge history
+      responses:
+        "200":
+          description: Recharge history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FlexyHistoryResponse"
+
+  /iptv/products:
+    get:
+      operationId: listIptvProducts
+      tags: [iptv]
+      summary: List IPTV products
+      responses:
+        "200":
+          description: IPTV products
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IptvProductListResponse"
+    post:
+      operationId: createIptvProduct
+      tags: [iptv]
+      summary: Create IPTV product (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateIptvProductRequest"
+      responses:
+        "201":
+          description: Created product
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IptvProduct"
+
+  /iptv/products/{id}:
+    patch:
+      operationId: updateIptvProduct
+      tags: [iptv]
+      summary: Update IPTV product (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateIptvProductRequest"
+      responses:
+        "200":
+          description: Updated product
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IptvProduct"
+    delete:
+      operationId: deleteIptvProduct
+      tags: [iptv]
+      summary: Delete IPTV product (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted
+
+  /iptv/purchase:
+    post:
+      operationId: purchaseIptv
+      tags: [iptv]
+      summary: Purchase an IPTV subscription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PurchaseIptvRequest"
+      responses:
+        "200":
+          description: Subscription purchased
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IptvSubscription"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /iptv/subscriptions:
+    get:
+      operationId: listIptvSubscriptions
+      tags: [iptv]
+      summary: List user's IPTV subscriptions
+      responses:
+        "200":
+          description: Subscriptions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IptvSubscriptionListResponse"
+
+  /games/products:
+    get:
+      operationId: listGameProducts
+      tags: [games]
+      summary: List game products
+      parameters:
+        - name: game
+          in: query
+          schema:
+            type: string
+            enum: [freefire, pubg, steam]
+      responses:
+        "200":
+          description: Game products
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameProductListResponse"
+    post:
+      operationId: createGameProduct
+      tags: [games]
+      summary: Create game product (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateGameProductRequest"
+      responses:
+        "201":
+          description: Created product
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameProduct"
+
+  /games/products/{id}:
+    patch:
+      operationId: updateGameProduct
+      tags: [games]
+      summary: Update game product (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateGameProductRequest"
+      responses:
+        "200":
+          description: Updated product
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameProduct"
+    delete:
+      operationId: deleteGameProduct
+      tags: [games]
+      summary: Delete game product (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted
+
+  /games/purchase:
+    post:
+      operationId: purchaseGame
+      tags: [games]
+      summary: Purchase a game top-up
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PurchaseGameRequest"
+      responses:
+        "200":
+          description: Purchase completed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GamePurchase"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /games/purchases:
+    get:
+      operationId: listGamePurchases
+      tags: [games]
+      summary: List user's game purchases
+      responses:
+        "200":
+          description: Game purchases
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GamePurchaseListResponse"
+
+  /shop/repair-tickets:
+    get:
+      operationId: listRepairTickets
+      tags: [shop]
+      summary: List repair tickets
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [received, diagnosing, repairing, ready, delivered]
+      responses:
+        "200":
+          description: Repair tickets
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepairTicketListResponse"
+    post:
+      operationId: createRepairTicket
+      tags: [shop]
+      summary: Create a repair ticket
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRepairTicketRequest"
+      responses:
+        "201":
+          description: Created ticket
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepairTicket"
+
+  /shop/repair-tickets/{id}:
+    get:
+      operationId: getRepairTicket
+      tags: [shop]
+      summary: Get repair ticket by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Repair ticket
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepairTicket"
+    patch:
+      operationId: updateRepairTicket
+      tags: [shop]
+      summary: Update repair ticket
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateRepairTicketRequest"
+      responses:
+        "200":
+          description: Updated ticket
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepairTicket"
+
+  /shop/inventory:
+    get:
+      operationId: listInventory
+      tags: [shop]
+      summary: List inventory items
+      parameters:
+        - name: category
+          in: query
+          schema:
+            type: string
+            enum: [phones, accessories, spare_parts]
+      responses:
+        "200":
+          description: Inventory items
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InventoryListResponse"
+    post:
+      operationId: createInventoryItem
+      tags: [shop]
+      summary: Create inventory item
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateInventoryRequest"
+      responses:
+        "201":
+          description: Created item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InventoryItem"
+
+  /shop/inventory/{id}:
+    patch:
+      operationId: updateInventoryItem
+      tags: [shop]
+      summary: Update inventory item
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateInventoryRequest"
+      responses:
+        "200":
+          description: Updated item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InventoryItem"
+    delete:
+      operationId: deleteInventoryItem
+      tags: [shop]
+      summary: Delete inventory item
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted
+
+  /shop/sales:
+    get:
+      operationId: listSales
+      tags: [shop]
+      summary: List sales
+      responses:
+        "200":
+          description: Sales
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SaleListResponse"
+    post:
+      operationId: createSale
+      tags: [shop]
+      summary: Create a sale
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSaleRequest"
+      responses:
+        "201":
+          description: Created sale
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Sale"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /commissions:
+    get:
+      operationId: listCommissions
+      tags: [commissions]
+      summary: List commissions for current wholesale user
+      responses:
+        "200":
+          description: Commissions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommissionListResponse"
+
+  /commissions/stats:
+    get:
+      operationId: getCommissionStats
+      tags: [commissions]
+      summary: Get commission statistics
+      responses:
+        "200":
+          description: Commission stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommissionStats"
+
+  /commissions/retail-users:
+    get:
+      operationId: getRetailUsers
+      tags: [commissions]
+      summary: Get retail users linked to current wholesale user
+      responses:
+        "200":
+          description: Retail users
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserListResponse"
+
+  /notifications:
+    get:
+      operationId: listNotifications
+      tags: [notifications]
+      summary: List notifications for current user
+      responses:
+        "200":
+          description: Notifications
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationListResponse"
+
+  /notifications/{id}/read:
+    patch:
+      operationId: markNotificationRead
+      tags: [notifications]
+      summary: Mark notification as read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Updated notification
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Notification"
+
+  /notifications/read-all:
+    patch:
+      operationId: markAllNotificationsRead
+      tags: [notifications]
+      summary: Mark all notifications as read
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /dashboard/stats:
+    get:
+      operationId: getDashboardStats
+      tags: [auth]
+      summary: Get dashboard statistics
+      responses:
+        "200":
+          description: Dashboard stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardStats"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +780,817 @@ components:
       required:
         - status
 
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+      required:
+        - error
+
+    SuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+      required:
+        - success
+
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+        role:
+          type: string
+          enum: [admin, wholesale, retail]
+        balance:
+          type: string
+        referralCode:
+          type: string
+          nullable: true
+        referredBy:
+          type: string
+          nullable: true
+        commissionRate:
+          type: string
+        isActive:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - name
+        - email
+        - role
+        - balance
+        - commissionRate
+        - isActive
+        - createdAt
+
+    UserListResponse:
+      type: object
+      properties:
+        users:
+          type: array
+          items:
+            $ref: "#/components/schemas/User"
+        total:
+          type: integer
+        page:
+          type: integer
+        limit:
+          type: integer
+      required:
+        - users
+        - total
+        - page
+        - limit
+
+    RegisterRequest:
+      type: object
+      properties:
+        referralCode:
+          type: string
+          nullable: true
+      required: []
+
+    UpdateUserRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        role:
+          type: string
+          enum: [admin, wholesale, retail]
+        commissionRate:
+          type: string
+        isActive:
+          type: boolean
+
+    WalletBalance:
+      type: object
+      properties:
+        userId:
+          type: string
+        balance:
+          type: string
+      required:
+        - userId
+        - balance
+
+    WalletTopupRequest:
+      type: object
+      properties:
+        userId:
+          type: string
+        amount:
+          type: number
+        description:
+          type: string
+      required:
+        - userId
+        - amount
+
+    Transaction:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        type:
+          type: string
+        amount:
+          type: string
+        status:
+          type: string
+        description:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - userId
+        - type
+        - amount
+        - status
+        - createdAt
+
+    TransactionListResponse:
+      type: object
+      properties:
+        transactions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Transaction"
+        total:
+          type: integer
+        page:
+          type: integer
+        limit:
+          type: integer
+      required:
+        - transactions
+        - total
+        - page
+        - limit
+
+    FlexyRechargeRequest:
+      type: object
+      properties:
+        operator:
+          type: string
+          enum: [mobilis, djezzy, ooredoo]
+        phoneNumber:
+          type: string
+        amount:
+          type: number
+      required:
+        - operator
+        - phoneNumber
+        - amount
+
+    FlexyRechargeResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        operator:
+          type: string
+        phoneNumber:
+          type: string
+        amount:
+          type: string
+        status:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - operator
+        - phoneNumber
+        - amount
+        - status
+        - createdAt
+
+    FlexyHistoryResponse:
+      type: object
+      properties:
+        recharges:
+          type: array
+          items:
+            $ref: "#/components/schemas/FlexyRechargeResponse"
+      required:
+        - recharges
+
+    IptvProduct:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        duration:
+          type: string
+          enum: [1month, 3months, 12months]
+        price:
+          type: string
+        isActive:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - name
+        - duration
+        - price
+        - isActive
+        - createdAt
+
+    IptvProductListResponse:
+      type: object
+      properties:
+        products:
+          type: array
+          items:
+            $ref: "#/components/schemas/IptvProduct"
+      required:
+        - products
+
+    CreateIptvProductRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        duration:
+          type: string
+          enum: [1month, 3months, 12months]
+        price:
+          type: number
+      required:
+        - name
+        - duration
+        - price
+
+    UpdateIptvProductRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        price:
+          type: number
+        isActive:
+          type: boolean
+
+    PurchaseIptvRequest:
+      type: object
+      properties:
+        productId:
+          type: string
+      required:
+        - productId
+
+    IptvSubscription:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        productId:
+          type: string
+        code:
+          type: string
+        activatedAt:
+          type: string
+          format: date-time
+          nullable: true
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+        product:
+          $ref: "#/components/schemas/IptvProduct"
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - userId
+        - productId
+        - code
+        - createdAt
+
+    IptvSubscriptionListResponse:
+      type: object
+      properties:
+        subscriptions:
+          type: array
+          items:
+            $ref: "#/components/schemas/IptvSubscription"
+      required:
+        - subscriptions
+
+    GameProduct:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        game:
+          type: string
+          enum: [freefire, pubg, steam]
+        price:
+          type: string
+        description:
+          type: string
+          nullable: true
+        isActive:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - name
+        - game
+        - price
+        - isActive
+        - createdAt
+
+    GameProductListResponse:
+      type: object
+      properties:
+        products:
+          type: array
+          items:
+            $ref: "#/components/schemas/GameProduct"
+      required:
+        - products
+
+    CreateGameProductRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        game:
+          type: string
+          enum: [freefire, pubg, steam]
+        price:
+          type: number
+        description:
+          type: string
+      required:
+        - name
+        - game
+        - price
+
+    UpdateGameProductRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        price:
+          type: number
+        description:
+          type: string
+        isActive:
+          type: boolean
+
+    PurchaseGameRequest:
+      type: object
+      properties:
+        productId:
+          type: string
+        playerId:
+          type: string
+      required:
+        - productId
+
+    GamePurchase:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        productId:
+          type: string
+        code:
+          type: string
+        playerId:
+          type: string
+          nullable: true
+        product:
+          $ref: "#/components/schemas/GameProduct"
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - userId
+        - productId
+        - code
+        - createdAt
+
+    GamePurchaseListResponse:
+      type: object
+      properties:
+        purchases:
+          type: array
+          items:
+            $ref: "#/components/schemas/GamePurchase"
+      required:
+        - purchases
+
+    RepairTicket:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        customerName:
+          type: string
+        customerPhone:
+          type: string
+        deviceModel:
+          type: string
+        issue:
+          type: string
+        status:
+          type: string
+          enum: [received, diagnosing, repairing, ready, delivered]
+        estimatedCost:
+          type: string
+          nullable: true
+        actualCost:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - userId
+        - customerName
+        - customerPhone
+        - deviceModel
+        - issue
+        - status
+        - createdAt
+        - updatedAt
+
+    RepairTicketListResponse:
+      type: object
+      properties:
+        tickets:
+          type: array
+          items:
+            $ref: "#/components/schemas/RepairTicket"
+      required:
+        - tickets
+
+    CreateRepairTicketRequest:
+      type: object
+      properties:
+        customerName:
+          type: string
+        customerPhone:
+          type: string
+        deviceModel:
+          type: string
+        issue:
+          type: string
+        estimatedCost:
+          type: number
+        notes:
+          type: string
+      required:
+        - customerName
+        - customerPhone
+        - deviceModel
+        - issue
+
+    UpdateRepairTicketRequest:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [received, diagnosing, repairing, ready, delivered]
+        estimatedCost:
+          type: number
+        actualCost:
+          type: number
+        notes:
+          type: string
+
+    InventoryItem:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        name:
+          type: string
+        category:
+          type: string
+          enum: [phones, accessories, spare_parts]
+        quantity:
+          type: integer
+        buyPrice:
+          type: string
+        sellPrice:
+          type: string
+        description:
+          type: string
+          nullable: true
+        isActive:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - userId
+        - name
+        - category
+        - quantity
+        - buyPrice
+        - sellPrice
+        - isActive
+        - createdAt
+
+    InventoryListResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/InventoryItem"
+      required:
+        - items
+
+    CreateInventoryRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        category:
+          type: string
+          enum: [phones, accessories, spare_parts]
+        quantity:
+          type: integer
+        buyPrice:
+          type: number
+        sellPrice:
+          type: number
+        description:
+          type: string
+      required:
+        - name
+        - category
+        - quantity
+        - buyPrice
+        - sellPrice
+
+    UpdateInventoryRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        quantity:
+          type: integer
+        buyPrice:
+          type: number
+        sellPrice:
+          type: number
+        description:
+          type: string
+        isActive:
+          type: boolean
+
+    Sale:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        inventoryId:
+          type: string
+        quantity:
+          type: integer
+        unitPrice:
+          type: string
+        totalAmount:
+          type: string
+        customerName:
+          type: string
+          nullable: true
+        customerPhone:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        inventoryItem:
+          $ref: "#/components/schemas/InventoryItem"
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - userId
+        - inventoryId
+        - quantity
+        - unitPrice
+        - totalAmount
+        - createdAt
+
+    SaleListResponse:
+      type: object
+      properties:
+        sales:
+          type: array
+          items:
+            $ref: "#/components/schemas/Sale"
+      required:
+        - sales
+
+    CreateSaleRequest:
+      type: object
+      properties:
+        inventoryId:
+          type: string
+        quantity:
+          type: integer
+        customerName:
+          type: string
+        customerPhone:
+          type: string
+        notes:
+          type: string
+      required:
+        - inventoryId
+        - quantity
+
+    Commission:
+      type: object
+      properties:
+        id:
+          type: string
+        wholesaleId:
+          type: string
+        retailId:
+          type: string
+        transactionId:
+          type: string
+          nullable: true
+        amount:
+          type: string
+        percentage:
+          type: string
+        retailUser:
+          $ref: "#/components/schemas/User"
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - wholesaleId
+        - retailId
+        - amount
+        - percentage
+        - createdAt
+
+    CommissionListResponse:
+      type: object
+      properties:
+        commissions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Commission"
+        total:
+          type: integer
+      required:
+        - commissions
+        - total
+
+    CommissionStats:
+      type: object
+      properties:
+        totalEarned:
+          type: string
+        thisMonth:
+          type: string
+        thisWeek:
+          type: string
+        retailCount:
+          type: integer
+        currentRate:
+          type: string
+      required:
+        - totalEarned
+        - thisMonth
+        - thisWeek
+        - retailCount
+        - currentRate
+
+    Notification:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        type:
+          type: string
+          enum: [transaction, commission, low_balance, system]
+        title:
+          type: string
+        message:
+          type: string
+        isRead:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - userId
+        - type
+        - title
+        - message
+        - isRead
+        - createdAt
+
+    NotificationListResponse:
+      type: object
+      properties:
+        notifications:
+          type: array
+          items:
+            $ref: "#/components/schemas/Notification"
+        unreadCount:
+          type: integer
+      required:
+        - notifications
+        - unreadCount
+
+    DashboardStats:
+      type: object
+      properties:
+        totalBalance:
+          type: string
+        totalTransactions:
+          type: integer
+        totalCommissions:
+          type: string
+        totalUsers:
+          type: integer
+        recentTransactions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Transaction"
+        monthlyData:
+          type: array
+          items:
+            type: object
+            properties:
+              month:
+                type: string
+              amount:
+                type: number
+            required:
+              - month
+              - amount
+      required:
+        - totalBalance
+        - totalTransactions
+        - totalCommissions
+        - totalUsers
+        - recentTransactions
+        - monthlyData

@@ -1,0 +1,17 @@
+packages:
+  "framer-motion": "Animations and page transitions"
+  "recharts": "Dashboard charts and statistics"
+  "date-fns": "Date formatting"
+  "react-hook-form": "Form state management"
+  "@hookform/resolvers": "Zod resolver for react-hook-form"
+
+images:
+  - path: "artifacts/samer-flexy-dz/public/images/logo.png"
+    description: "Modern, minimal geometric logo mark for a tech and telecom startup called 'Samer Flexy DZ' in emerald green and white, transparent background"
+    aspect_ratio: "1:1"
+  - path: "artifacts/samer-flexy-dz/public/images/auth-bg.png"
+    description: "Abstract dark gradient background with emerald green and deep teal accents, futuristic technology vibe, soft light leaks"
+    aspect_ratio: "16:9"
+
+notes:
+  - "Import React Query hooks directly from @workspace/api-client-react"

@@ -1,0 +1,177 @@
+import { Router, type IRouter } from "express";
+import { db } from "@workspace/db";
+import { usersTable, gameProductsTable, gamePurchasesTable, transactionsTable, notificationsTable } from "@workspace/db/schema";
+import { eq, desc } from "drizzle-orm";
+import { randomUUID, randomBytes } from "crypto";
+import { requireAuth, requireRole, type AuthenticatedRequest } from "../lib/auth";
+import { creditCommission } from "./flexy";
+
+const router: IRouter = Router();
+
+function generateCode(): string {
+  return randomBytes(8).toString("hex").toUpperCase();
+}
+
+router.get("/games/products", requireAuth, async (req: AuthenticatedRequest, res) => {
+  try {
+    const { game } = req.query as { game?: string };
+
+    let products = await db
+      .select()
+      .from(gameProductsTable)
+      .where(eq(gameProductsTable.isActive, true));
+
+    if (game) {
+      products = products.filter((p) => p.game === game);
+    }
+
+    res.json({ products });
+  } catch (err) {
+    req.log.error({ err }, "Failed to list game products");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.post("/games/products", requireAuth, requireRole("admin"), async (req: AuthenticatedRequest, res) => {
+  try {
+    const { name, game, price, description } = req.body as {
+      name: string;
+      game: "freefire" | "pubg" | "steam";
+      price: number;
+      description?: string;
+    };
+
+    const [product] = await db.insert(gameProductsTable).values({
+      id: randomUUID(),
+      name,
+      game,
+      price: price.toFixed(2),
+      description,
+      isActive: true,
+    }).returning();
+
+    res.status(201).json(product);
+  } catch (err) {
+    req.log.error({ err }, "Failed to create game product");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.patch("/games/products/:id", requireAuth, requireRole("admin"), async (req: AuthenticatedRequest, res) => {
+  try {
+    const { id } = req.params;
+    const { name, price, description, isActive } = req.body as {
+      name?: string;
+      price?: number;
+      description?: string;
+      isActive?: boolean;
+    };
+
+    const updateData: Partial<typeof gameProductsTable.$inferInsert> = {};
+    if (name !== undefined) updateData.name = name;
+    if (price !== undefined) updateData.price = price.toFixed(2);
+    if (description !== undefined) updateData.description = description;
+    if (isActive !== undefined) updateData.isActive = isActive;
+
+    const [updated] = await db
+      .update(gameProductsTable)
+      .set(updateData)
+      .where(eq(gameProductsTable.id, id))
+      .returning();
+
+    res.json(updated);
+  } catch (err) {
+    req.log.error({ err }, "Failed to update game product");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.delete("/games/products/:id", requireAuth, requireRole("admin"), async (req: AuthenticatedRequest, res) => {
+  try {
+    await db.update(gameProductsTable).set({ isActive: false }).where(eq(gameProductsTable.id, req.params.id));
+    res.status(204).send();
+  } catch (err) {
+    req.log.error({ err }, "Failed to delete game product");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.post("/games/purchase", requireAuth, async (req: AuthenticatedRequest, res) => {
+  try {
+    const user = req.user!;
+    const { productId, playerId } = req.body as { productId: string; playerId?: string };
+
+    const product = await db.select().from(gameProductsTable).where(eq(gameProductsTable.id, productId)).limit(1);
+    if (product.length === 0 || !product[0].isActive) {
+      return res.status(404).json({ error: "Product not found" });
+    }
+
+    const price = parseFloat(product[0].price);
+    const balance = parseFloat(user.balance);
+
+    if (balance < price) {
+      return res.status(400).json({ error: "Insufficient balance", message: `Balance: ${balance} DA, Required: ${price} DA` });
+    }
+
+    const newBalance = balance - price;
+    await db.update(usersTable).set({ balance: newBalance.toFixed(2), updatedAt: new Date() }).where(eq(usersTable.id, user.id));
+
+    const [purchase] = await db.insert(gamePurchasesTable).values({
+      id: randomUUID(),
+      userId: user.id,
+      productId,
+      code: generateCode(),
+      playerId: playerId ?? null,
+    }).returning();
+
+    const txId = randomUUID();
+    await db.insert(transactionsTable).values({
+      id: txId,
+      userId: user.id,
+      type: "game_topup",
+      amount: price.toFixed(2),
+      status: "completed",
+      description: `${product[0].game.toUpperCase()}: ${product[0].name}`,
+    });
+
+    await db.insert(notificationsTable).values({
+      id: randomUUID(),
+      userId: user.id,
+      type: "transaction",
+      title: "Top-up jeu activé",
+      message: `${product[0].name} (${product[0].game}) - Code: ${purchase.code}`,
+      isRead: false,
+    });
+
+    await creditCommission(user.id, price, txId);
+
+    res.json({ ...purchase, product: product[0] });
+  } catch (err) {
+    req.log.error({ err }, "Failed to purchase game");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.get("/games/purchases", requireAuth, async (req: AuthenticatedRequest, res) => {
+  try {
+    const purchases = await db
+      .select()
+      .from(gamePurchasesTable)
+      .where(eq(gamePurchasesTable.userId, req.user!.id))
+      .orderBy(desc(gamePurchasesTable.createdAt));
+
+    const purchasesWithProducts = await Promise.all(
+      purchases.map(async (p) => {
+        const [product] = await db.select().from(gameProductsTable).where(eq(gameProductsTable.id, p.productId)).limit(1);
+        return { ...p, product };
+      }),
+    );
+
+    res.json({ purchases: purchasesWithProducts });
+  } catch (err) {
+    req.log.error({ err }, "Failed to list game purchases");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+export default router;
