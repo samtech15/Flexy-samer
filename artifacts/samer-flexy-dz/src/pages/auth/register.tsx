@@ -98,7 +98,7 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-screen w-full flex flex-col items-center bg-background relative overflow-x-hidden px-4 pt-10 pb-16">
+    <div className="min-h-screen w-full flex items-center justify-center bg-background relative overflow-hidden p-4 py-10">
       <div className="absolute top-0 right-0 w-[600px] h-[600px] bg-primary/8 rounded-full blur-[120px] pointer-events-none" />
       <div className="absolute bottom-0 left-0 w-[400px] h-[400px] bg-blue-500/6 rounded-full blur-[100px] pointer-events-none" />
 
@@ -383,45 +383,6 @@ export default function RegisterPage() {
           </div>
         </Card>
       </motion.div>
-
-      {/* Tutorial Video Section */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.6, delay: 0.3 }}
-        className="w-full max-w-xl relative z-10 mt-6"
-      >
-        <div className="text-center mb-3">
-          <span className="inline-flex items-center gap-2 text-xs text-muted-foreground bg-card/60 border border-border/40 rounded-full px-4 py-1.5">
-            📽️ شاهد كيف يعمل الموقع
-          </span>
-        </div>
-        <div className="rounded-2xl overflow-hidden border border-border/40 shadow-xl bg-card/80 backdrop-blur-sm">
-          <div className="bg-muted/30 px-4 py-2 flex items-center gap-2 border-b border-border/30">
-            <div className="flex gap-1.5">
-              <div className="w-2.5 h-2.5 rounded-full bg-red-400/60" />
-              <div className="w-2.5 h-2.5 rounded-full bg-yellow-400/60" />
-              <div className="w-2.5 h-2.5 rounded-full bg-green-400/60" />
-            </div>
-            <span className="text-xs text-muted-foreground">فيديو توضيحي — سامر فليكسي DZ</span>
-          </div>
-          <div className="relative w-full" style={{ paddingTop: "56.25%" }}>
-            <iframe
-              className="absolute inset-0 w-full h-full"
-              src="https://www.youtube.com/embed/dQw4w9WgXcQ"
-              title="شرح منصة سامر فليكسي DZ"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowFullScreen
-            />
-          </div>
-          <div className="px-4 py-3 bg-muted/20">
-            <p className="text-xs text-muted-foreground text-center">
-              تعرّف على كيفية التسجيل، شحن الفليكسي، وإدارة متجرك في دقائق
-            </p>
-          </div>
-        </div>
-      </motion.div>
-      <div className="h-8" />
       </>)}
     </div>
   );
