@@ -9,7 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import {
   Shield, LogOut, Users, Wallet, TrendingUp, Search,
   Loader2, SendHorizonal, ToggleLeft, ToggleRight,
-  RefreshCw, UserCheck, UserX, Trash2,
+  RefreshCw, UserCheck, UserX, Trash2, KeyRound, Mail,
 } from "lucide-react";
 import { format } from "date-fns";
 import { arDZ } from "date-fns/locale";
@@ -39,6 +39,10 @@ export default function DashboardPage() {
   const [loadingTopUp, setLoadingTopUp] = useState<string | null>(null);
   const [loadingToggle, setLoadingToggle] = useState<string | null>(null);
   const [loadingDelete, setLoadingDelete] = useState<string | null>(null);
+  const [loadingChangePass, setLoadingChangePass] = useState<string | null>(null);
+  const [changePwdUserId, setChangePwdUserId] = useState<string | null>(null);
+  const [newPassInputs, setNewPassInputs] = useState<Record<string, string>>({});
+  const [sendEmailOnPass, setSendEmailOnPass] = useState<Record<string, boolean>>({});
   const [activeTab, setActiveTab] = useState<"wholesale" | "all">("wholesale");
 
   const { data: meData } = useQuery({
@@ -149,6 +153,35 @@ export default function DashboardPage() {
       toast({ title: "خطأ في الاتصال", variant: "destructive" });
     } finally {
       setLoadingToggle(null);
+    }
+  };
+
+  const handleChangePassword = async (userId: string, userName: string) => {
+    const password = newPassInputs[userId];
+    if (!password || password.length < 6) {
+      toast({ title: "كلمة المرور قصيرة جداً", description: "يجب أن تكون 6 أحرف على الأقل", variant: "destructive" });
+      return;
+    }
+    setLoadingChangePass(userId);
+    try {
+      const res = await fetch(`/api/admin/users/${userId}/change-password`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ newPassword: password, sendEmail: sendEmailOnPass[userId] ?? false }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast({ title: "فشل تغيير كلمة المرور", description: data.message, variant: "destructive" });
+      } else {
+        toast({ title: `✅ ${data.message}`, description: data.emailSent ? "تم إرسال البريد الإلكتروني" : "" });
+        setNewPassInputs((p) => ({ ...p, [userId]: "" }));
+        setChangePwdUserId(null);
+      }
+    } catch {
+      toast({ title: "خطأ في الاتصال", variant: "destructive" });
+    } finally {
+      setLoadingChangePass(null);
     }
   };
 
@@ -288,11 +321,12 @@ export default function DashboardPage() {
                 <div className="col-span-1 text-center">الحالة</div>
                 <div className="col-span-2 text-left">الرصيد</div>
                 <div className="col-span-2 text-center">شحن الرصيد</div>
-                <div className="col-span-1 text-center">حذف</div>
+                <div className="col-span-1 text-center">إجراءات</div>
               </div>
 
               {filteredUsers.map((u) => (
-                <div key={u.id} className="grid grid-cols-12 gap-4 px-5 py-4 items-center hover:bg-muted/20 transition-colors">
+                <div key={u.id} className="border-b border-border/30 last:border-0">
+                <div className="grid grid-cols-12 gap-4 px-5 py-4 items-center hover:bg-muted/20 transition-colors">
                   {/* Name + Shop */}
                   <div className="col-span-3">
                     <p className="font-semibold text-sm">{u.name}</p>
@@ -384,23 +418,69 @@ export default function DashboardPage() {
                     )}
                   </div>
 
-                  {/* Delete */}
-                  <div className="col-span-1 flex justify-center">
+                  {/* Actions: Change Password + Delete */}
+                  <div className="col-span-1 flex justify-center gap-1">
                     {u.role !== "admin" && (
-                      <button
-                        onClick={() => handleDelete(u.id, u.name)}
-                        disabled={loadingDelete === u.id}
-                        title="حذف الحساب"
-                        className="inline-flex items-center justify-center w-8 h-8 rounded-md text-red-400 hover:bg-red-500/10 hover:text-red-500 transition-colors disabled:opacity-50"
-                      >
-                        {loadingDelete === u.id ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Trash2 className="h-3.5 w-3.5" />
-                        )}
-                      </button>
+                      <>
+                        <button
+                          onClick={() => setChangePwdUserId(changePwdUserId === u.id ? null : u.id)}
+                          title="تغيير كلمة المرور"
+                          className={`inline-flex items-center justify-center w-8 h-8 rounded-md transition-colors ${changePwdUserId === u.id ? "bg-primary/20 text-primary" : "text-muted-foreground hover:bg-primary/10 hover:text-primary"}`}
+                        >
+                          <KeyRound className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          onClick={() => handleDelete(u.id, u.name)}
+                          disabled={loadingDelete === u.id}
+                          title="حذف الحساب"
+                          className="inline-flex items-center justify-center w-8 h-8 rounded-md text-red-400 hover:bg-red-500/10 hover:text-red-500 transition-colors disabled:opacity-50"
+                        >
+                          {loadingDelete === u.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                      </>
                     )}
                   </div>
+                </div>
+
+                {/* Expandable: Change Password */}
+                {changePwdUserId === u.id && (
+                  <div className="mx-5 mb-4 p-4 bg-muted/30 rounded-lg border border-border/40 space-y-3">
+                    <p className="text-xs font-semibold text-muted-foreground">تغيير كلمة مرور — {u.name}</p>
+                    <div className="flex gap-2">
+                      <Input
+                        type="text"
+                        dir="ltr"
+                        placeholder="كلمة المرور الجديدة (6 أحرف على الأقل)"
+                        value={newPassInputs[u.id] || ""}
+                        onChange={(e) => setNewPassInputs((p) => ({ ...p, [u.id]: e.target.value }))}
+                        className="h-8 text-xs bg-background flex-1"
+                      />
+                      <Button
+                        size="sm"
+                        className="h-8 text-xs gap-1 shrink-0"
+                        disabled={loadingChangePass === u.id}
+                        onClick={() => handleChangePassword(u.id, u.name)}
+                      >
+                        {loadingChangePass === u.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <KeyRound className="h-3 w-3" />}
+                        حفظ
+                      </Button>
+                    </div>
+                    <label className="flex items-center gap-2 text-xs cursor-pointer text-muted-foreground">
+                      <input
+                        type="checkbox"
+                        checked={sendEmailOnPass[u.id] ?? false}
+                        onChange={(e) => setSendEmailOnPass((p) => ({ ...p, [u.id]: e.target.checked }))}
+                        className="rounded"
+                      />
+                      <Mail className="h-3 w-3" />
+                      إرسال كلمة المرور الجديدة عبر البريد الإلكتروني ({u.email})
+                    </label>
+                  </div>
+                )}
                 </div>
               ))}
             </div>

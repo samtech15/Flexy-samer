@@ -16,7 +16,8 @@ import {
   Moon,
   Sun,
   Store,
-  Languages
+  Languages,
+  Settings
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { 
@@ -199,6 +200,14 @@ export function AppSidebar() {
                   <Link href="/notifications" onClick={() => setOpenMobile(false)} className="w-full">
                     <Bell className="h-4 w-4" />
                     <span>الإشعارات</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={location === "/settings"} tooltip="الإعدادات">
+                  <Link href="/settings" onClick={() => setOpenMobile(false)} className="w-full">
+                    <Settings className="h-4 w-4" />
+                    <span>الإعدادات</span>
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>

@@ -17,6 +17,7 @@ import AdminUsersPage from "@/pages/admin-users";
 import AdminProductsPage from "@/pages/admin-products";
 import CommissionsPage from "@/pages/commissions";
 import NotificationsPage from "@/pages/notifications";
+import SettingsPage from "@/pages/settings";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient();
@@ -38,6 +39,7 @@ function Router() {
       <Route path="/admin/products" component={AdminProductsPage} />
       <Route path="/wholesale/commissions" component={CommissionsPage} />
       <Route path="/notifications" component={NotificationsPage} />
+      <Route path="/settings" component={SettingsPage} />
       <Route component={NotFound} />
     </Switch>
   );

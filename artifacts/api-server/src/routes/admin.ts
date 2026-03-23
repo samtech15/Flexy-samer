@@ -3,6 +3,8 @@ import { db } from "@workspace/db";
 import { usersTable, transactionsTable, commissionsTable } from "@workspace/db/schema";
 import { eq, sql, desc, or } from "drizzle-orm";
 import { requireAuth, requireRole, type AuthenticatedRequest } from "../lib/auth";
+import bcrypt from "bcryptjs";
+import { sendActivationEmail } from "../lib/email";
 
 const router: IRouter = Router();
 
@@ -83,16 +85,78 @@ router.patch("/admin/users/:userId/toggle-active", requireAuth, requireRole("adm
       return res.status(404).json({ error: "Not Found", message: "المستخدم غير موجود" });
     }
 
+    const newActive = !target.isActive;
     const [updated] = await db
       .update(usersTable)
-      .set({ isActive: !target.isActive, updatedAt: new Date() })
+      .set({ isActive: newActive, updatedAt: new Date() })
       .where(eq(usersTable.id, userId))
       .returning();
 
     const { passwordHash: _ph, ...safe } = updated;
-    res.json({ user: safe, message: updated.isActive ? "تم تفعيل الحساب" : "تم إيقاف الحساب" });
+
+    let emailResult: { sent: boolean; error?: string; preview?: object } | null = null;
+    if (newActive && target.email) {
+      emailResult = await sendActivationEmail({
+        toEmail: target.email,
+        toName: target.name,
+        shopName: target.shopName,
+        phone: target.phone,
+      });
+    }
+
+    res.json({
+      user: safe,
+      message: newActive ? "تم تفعيل الحساب" : "تم إيقاف الحساب",
+      emailSent: emailResult?.sent ?? false,
+      emailError: emailResult?.error ?? null,
+    });
   } catch (err) {
     req.log.error({ err }, "Failed to toggle user");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.patch("/admin/users/:userId/change-password", requireAuth, requireRole("admin"), async (req: AuthenticatedRequest, res) => {
+  try {
+    const { userId } = req.params;
+    const { newPassword, sendEmail } = req.body as { newPassword: string; sendEmail?: boolean };
+
+    if (!newPassword || newPassword.length < 6) {
+      return res.status(400).json({ error: "Bad Request", message: "كلمة المرور يجب أن تكون 6 أحرف على الأقل" });
+    }
+
+    const [target] = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+    if (!target) {
+      return res.status(404).json({ error: "Not Found", message: "المستخدم غير موجود" });
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, 12);
+    const [updated] = await db
+      .update(usersTable)
+      .set({ passwordHash, updatedAt: new Date() })
+      .where(eq(usersTable.id, userId))
+      .returning();
+
+    const { passwordHash: _ph, ...safe } = updated;
+
+    let emailResult: { sent: boolean; error?: string } | null = null;
+    if (sendEmail && target.email) {
+      emailResult = await sendActivationEmail({
+        toEmail: target.email,
+        toName: target.name,
+        shopName: target.shopName,
+        phone: target.phone,
+        tempPassword: newPassword,
+      });
+    }
+
+    res.json({
+      user: safe,
+      message: `تم تغيير كلمة مرور ${target.name} بنجاح`,
+      emailSent: emailResult?.sent ?? false,
+    });
+  } catch (err) {
+    req.log.error({ err }, "Failed to change password");
     res.status(500).json({ error: "Internal server error" });
   }
 });

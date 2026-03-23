@@ -18,6 +18,8 @@ export const usersTable = pgTable("users", {
   commissionRate: numeric("commission_rate", { precision: 5, scale: 2 }).notNull().default("2"),
   isActive: boolean("is_active").notNull().default(true),
   profileComplete: boolean("profile_complete").notNull().default(false),
+  pinEnabled: boolean("pin_enabled").notNull().default(false),
+  pinCode: text("pin_code"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

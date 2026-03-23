@@ -177,6 +177,108 @@ router.post("/auth/logout", async (req: Request, res: Response) => {
   res.json({ success: true });
 });
 
+router.patch("/auth/change-password", async (req: Request, res: Response) => {
+  if (!req.user) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+
+  const schema = z.object({
+    currentPassword: z.string().min(1, "كلمة المرور الحالية مطلوبة"),
+    newPassword: z.string().min(8, "كلمة المرور الجديدة يجب أن تكون 8 أحرف على الأقل"),
+  });
+
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid request", message: parsed.error.errors[0]?.message });
+    return;
+  }
+
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, req.user.id)).limit(1);
+  if (!user?.passwordHash) {
+    res.status(400).json({ error: "Bad Request", message: "الحساب لا يحتوي على كلمة مرور" });
+    return;
+  }
+
+  const valid = await bcrypt.compare(parsed.data.currentPassword, user.passwordHash);
+  if (!valid) {
+    res.status(401).json({ error: "Unauthorized", message: "كلمة المرور الحالية غير صحيحة" });
+    return;
+  }
+
+  const newHash = await bcrypt.hash(parsed.data.newPassword, 12);
+  await db.update(usersTable).set({ passwordHash: newHash, updatedAt: new Date() }).where(eq(usersTable.id, req.user.id));
+
+  res.json({ success: true, message: "تم تغيير كلمة المرور بنجاح" });
+});
+
+router.patch("/auth/settings/pin", async (req: Request, res: Response) => {
+  if (!req.user) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+
+  const schema = z.object({
+    pinEnabled: z.boolean(),
+    pinCode: z.string().length(4).regex(/^\d{4}$/, "PIN يجب أن يكون 4 أرقام").optional().nullable(),
+  });
+
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid request", message: parsed.error.errors[0]?.message || "بيانات غير صحيحة" });
+    return;
+  }
+
+  const { pinEnabled, pinCode } = parsed.data;
+
+  if (pinEnabled && !pinCode) {
+    res.status(400).json({ error: "Bad Request", message: "يجب إدخال رمز PIN من 4 أرقام لتفعيل هذه الميزة" });
+    return;
+  }
+
+  const pinHash = pinCode ? await bcrypt.hash(pinCode, 10) : null;
+
+  await db
+    .update(usersTable)
+    .set({
+      pinEnabled,
+      pinCode: pinEnabled ? pinHash : null,
+      updatedAt: new Date(),
+    })
+    .where(eq(usersTable.id, req.user.id));
+
+  res.json({ success: true, pinEnabled, message: pinEnabled ? "تم تفعيل رمز PIN" : "تم تعطيل رمز PIN" });
+});
+
+router.post("/auth/verify-pin", async (req: Request, res: Response) => {
+  if (!req.user) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+
+  const { pin } = req.body as { pin: string };
+  if (!pin || !/^\d{4}$/.test(pin)) {
+    res.status(400).json({ error: "Bad Request", message: "رمز PIN غير صحيح" });
+    return;
+  }
+
+  const [user] = await db.select({ pinCode: usersTable.pinCode, pinEnabled: usersTable.pinEnabled })
+    .from(usersTable).where(eq(usersTable.id, req.user.id)).limit(1);
+
+  if (!user?.pinEnabled || !user.pinCode) {
+    res.json({ valid: true });
+    return;
+  }
+
+  const valid = await bcrypt.compare(pin, user.pinCode);
+  if (!valid) {
+    res.status(401).json({ error: "InvalidPin", message: "رمز PIN غير صحيح. حاول مرة أخرى." });
+    return;
+  }
+
+  res.json({ valid: true, message: "تم التحقق من رمز PIN" });
+});
+
 router.get("/logout", async (req: Request, res: Response) => {
   const sid = getSessionId(req);
   await clearSession(res, sid);
