@@ -1,8 +1,8 @@
 import { type Request, type Response, type NextFunction } from "express";
 import { db } from "@workspace/db";
-import { usersTable } from "@workspace/db/schema";
+import { usersTable, walletsTable } from "@workspace/db/schema";
 import { eq } from "drizzle-orm";
-import { randomBytes } from "crypto";
+import { randomBytes, randomUUID } from "crypto";
 
 // Auth trust boundary: In the Replit deployment environment, the API server is
 // bound to an internal port and is only reachable through Replit's reverse proxy.
@@ -107,6 +107,16 @@ export function getStaticCommissionRate(monthlyVolume: number): number {
   if (monthlyVolume < 100000) return 3;
   if (monthlyVolume < 200000) return 4;
   return 5;
+}
+
+export async function syncWalletBalance(userId: string, newBalance: string): Promise<void> {
+  await db
+    .insert(walletsTable)
+    .values({ id: randomUUID(), userId, balance: newBalance })
+    .onConflictDoUpdate({
+      target: walletsTable.userId,
+      set: { balance: newBalance, updatedAt: new Date() },
+    });
 }
 
 export { generateReferralCode };

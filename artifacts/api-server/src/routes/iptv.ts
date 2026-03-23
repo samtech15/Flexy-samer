@@ -4,7 +4,7 @@ import { usersTable, iptvProductsTable, iptvSubscriptionsTable, transactionsTabl
 import { eq, desc } from "drizzle-orm";
 import { randomUUID, randomBytes } from "crypto";
 import { z } from "zod";
-import { requireAuth, requireRole, type AuthenticatedRequest } from "../lib/auth";
+import { requireAuth, requireRole, type AuthenticatedRequest, syncWalletBalance } from "../lib/auth";
 import { creditCommission } from "./flexy";
 
 const router: IRouter = Router();
@@ -139,6 +139,7 @@ router.post("/iptv/purchase", requireAuth, async (req: AuthenticatedRequest, res
 
     const newBalance = balance - price;
     await db.update(usersTable).set({ balance: newBalance.toFixed(2), updatedAt: new Date() }).where(eq(usersTable.id, user.id));
+    await syncWalletBalance(user.id, newBalance.toFixed(2));
 
     const months = getDurationMonths(product.duration);
     const expiresAt = new Date();

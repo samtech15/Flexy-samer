@@ -4,7 +4,7 @@ import { usersTable, flexyRechargesTable, transactionsTable, notificationsTable,
 import { eq, desc, sum, gte, and, sql } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import { z } from "zod";
-import { requireAuth, type AuthenticatedRequest, getStaticCommissionRate } from "../lib/auth";
+import { requireAuth, type AuthenticatedRequest, getStaticCommissionRate, syncWalletBalance } from "../lib/auth";
 
 const router: IRouter = Router();
 
@@ -59,6 +59,7 @@ export async function creditCommission(userId: string, amount: number, transacti
 
   const wholesaleBalance = parseFloat(wholesale.balance) + commission;
   await db.update(usersTable).set({ balance: wholesaleBalance.toFixed(2), updatedAt: new Date() }).where(eq(usersTable.id, wholesale.id));
+  await syncWalletBalance(wholesale.id, wholesaleBalance.toFixed(2));
 
   await db.insert(commissionsTable).values({
     id: randomUUID(),
@@ -107,6 +108,7 @@ router.post("/flexy/recharge", requireAuth, async (req: AuthenticatedRequest, re
 
     const newBalance = currentBalance - amount;
     await db.update(usersTable).set({ balance: newBalance.toFixed(2), updatedAt: new Date() }).where(eq(usersTable.id, user.id));
+    await syncWalletBalance(user.id, newBalance.toFixed(2));
 
     const rechargeId = randomUUID();
     const [recharge] = await db.insert(flexyRechargesTable).values({

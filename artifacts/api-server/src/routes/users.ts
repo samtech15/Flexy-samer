@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
 import { usersTable, walletsTable } from "@workspace/db/schema";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import { z } from "zod";
 import { requireAuth, requireRole, generateReferralCode, type AuthenticatedRequest } from "../lib/auth";
@@ -29,15 +29,23 @@ router.get("/users", requireAuth, requireRole("admin"), async (req: Authenticate
     const limitNum = parseInt(limit);
     const offset = (pageNum - 1) * limitNum;
 
-    const users = await db.select().from(usersTable).limit(limitNum).offset(offset);
+    const conditions = role ? eq(usersTable.role, role as typeof usersTable.$inferSelect.role) : undefined;
 
-    const filteredUsers = role
-      ? users.filter((u) => u.role === role)
-      : users;
+    const [countResult] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(usersTable)
+      .where(conditions);
+
+    const users = await db
+      .select()
+      .from(usersTable)
+      .where(conditions)
+      .limit(limitNum)
+      .offset(offset);
 
     res.json({
-      users: filteredUsers,
-      total: filteredUsers.length,
+      users,
+      total: countResult?.count ?? users.length,
       page: pageNum,
       limit: limitNum,
     });
