@@ -9,7 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import {
   Shield, LogOut, Users, Wallet, TrendingUp, Search,
   Loader2, SendHorizonal, ToggleLeft, ToggleRight,
-  RefreshCw, UserCheck, UserX, Trash2, KeyRound, Mail, Pencil, Check,
+  RefreshCw, UserCheck, UserX, Trash2, KeyRound, Mail, Pencil, Check, UserPlus, X,
 } from "lucide-react";
 import { format } from "date-fns";
 import { arDZ } from "date-fns/locale";
@@ -47,6 +47,9 @@ export default function DashboardPage() {
   const [editUserData, setEditUserData] = useState<Record<string, { name: string; shopName: string; phone: string; email: string; commissionRate: string }>>({});
   const [loadingEdit, setLoadingEdit] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"wholesale" | "all">("wholesale");
+  const [showAddUser, setShowAddUser] = useState(false);
+  const [loadingAddUser, setLoadingAddUser] = useState(false);
+  const [addForm, setAddForm] = useState({ role: "wholesale" as "wholesale" | "retail", name: "", shopName: "", phone: "", email: "", password: "", commissionRate: "5" });
 
   const { data: meData } = useQuery({
     queryKey: ["admin-user"],
@@ -81,11 +84,45 @@ export default function DashboardPage() {
     setLocation("/login");
   };
 
+  const handleCreateUser = async () => {
+    if (!addForm.name.trim() || !addForm.email.trim() || !addForm.password.trim()) {
+      toast({ title: "يرجى إدخال جميع الحقول المطلوبة", variant: "destructive" });
+      return;
+    }
+    if (addForm.password.length < 6) {
+      toast({ title: "كلمة المرور يجب أن تكون 6 أحرف على الأقل", variant: "destructive" });
+      return;
+    }
+    setLoadingAddUser(true);
+    try {
+      const res = await fetch("/api/admin/users", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(addForm),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast({ title: "فشل إنشاء الحساب", description: data.message, variant: "destructive" });
+      } else {
+        toast({ title: `✅ ${data.message}` });
+        setAddForm({ role: "wholesale", name: "", shopName: "", phone: "", email: "", password: "", commissionRate: "5" });
+        setShowAddUser(false);
+        refetchWholesale();
+        if (activeTab === "all") refetchAll();
+      }
+    } catch {
+      toast({ title: "خطأ في الاتصال", variant: "destructive" });
+    } finally {
+      setLoadingAddUser(false);
+    }
+  };
+
   const handleTopUp = async (userId: string, userName: string) => {
     const rawAmount = topUpAmounts[userId];
     const amount = parseFloat(rawAmount || "0");
-    if (!amount || amount <= 0) {
-      toast({ title: "يرجى إدخال مبلغ صحيح", variant: "destructive" });
+    if (!amount || amount === 0) {
+      toast({ title: "يرجى إدخال مبلغ صحيح (موجب للإضافة، سالب للإنقاص)", variant: "destructive" });
       return;
     }
 
@@ -349,7 +386,92 @@ export default function DashboardPage() {
             <RefreshCw className="h-3.5 w-3.5" />
             تحديث
           </Button>
+
+          <Button
+            size="sm"
+            className="gap-2 bg-primary text-primary-foreground hover:bg-primary/90"
+            onClick={() => setShowAddUser((v) => !v)}
+          >
+            {showAddUser ? <X className="h-3.5 w-3.5" /> : <UserPlus className="h-3.5 w-3.5" />}
+            {showAddUser ? "إلغاء" : "إضافة تاجر"}
+          </Button>
         </div>
+
+        {/* Add User Form */}
+        {showAddUser && (
+          <Card className="border-primary/30 bg-primary/5 p-5">
+            <p className="text-sm font-bold mb-4 flex items-center gap-2 text-primary">
+              <UserPlus className="h-4 w-4" />
+              إضافة حساب تاجر جديد
+            </p>
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+              {/* Role */}
+              <div className="space-y-1 col-span-2 md:col-span-1">
+                <label className="text-xs text-muted-foreground font-medium">نوع الحساب *</label>
+                <select
+                  value={addForm.role}
+                  onChange={(e) => setAddForm((p) => ({ ...p, role: e.target.value as "wholesale" | "retail" }))}
+                  className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                >
+                  <option value="wholesale">🏪 تاجر جملة</option>
+                  <option value="retail">🛒 تاجر تجزئة</option>
+                </select>
+              </div>
+              {/* Name */}
+              <div className="space-y-1">
+                <label className="text-xs text-muted-foreground font-medium">الاسم الكامل *</label>
+                <Input value={addForm.name} onChange={(e) => setAddForm((p) => ({ ...p, name: e.target.value }))} className="h-8 text-xs bg-background" placeholder="مثال: محمد أمين" />
+              </div>
+              {/* Shop Name */}
+              <div className="space-y-1">
+                <label className="text-xs text-muted-foreground font-medium">اسم المحل</label>
+                <Input value={addForm.shopName} onChange={(e) => setAddForm((p) => ({ ...p, shopName: e.target.value }))} className="h-8 text-xs bg-background" placeholder="اختياري" />
+              </div>
+              {/* Phone */}
+              <div className="space-y-1">
+                <label className="text-xs text-muted-foreground font-medium">رقم الهاتف</label>
+                <Input dir="ltr" value={addForm.phone} onChange={(e) => setAddForm((p) => ({ ...p, phone: e.target.value }))} className="h-8 text-xs bg-background" placeholder="0550..." />
+              </div>
+              {/* Email */}
+              <div className="space-y-1">
+                <label className="text-xs text-muted-foreground font-medium">البريد الإلكتروني *</label>
+                <Input dir="ltr" type="email" value={addForm.email} onChange={(e) => setAddForm((p) => ({ ...p, email: e.target.value }))} className="h-8 text-xs bg-background" placeholder="example@email.com" />
+              </div>
+              {/* Password */}
+              <div className="space-y-1">
+                <label className="text-xs text-muted-foreground font-medium">كلمة المرور *</label>
+                <Input dir="ltr" type="text" value={addForm.password} onChange={(e) => setAddForm((p) => ({ ...p, password: e.target.value }))} className="h-8 text-xs bg-background font-mono" placeholder="6 أحرف على الأقل" />
+              </div>
+              {/* Commission Rate (wholesale only) */}
+              {addForm.role === "wholesale" && (
+                <div className="space-y-1">
+                  <label className="text-xs text-muted-foreground font-medium">هامش الربح (%)</label>
+                  <select
+                    value={addForm.commissionRate}
+                    onChange={(e) => setAddForm((p) => ({ ...p, commissionRate: e.target.value }))}
+                    className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+                    dir="ltr"
+                  >
+                    {[2,5,10,15,20,25,30,35,40,45,50].map((v) => (
+                      <option key={v} value={String(v)}>{v}%</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+            <div className="flex justify-end mt-4">
+              <Button
+                size="sm"
+                className="gap-2"
+                disabled={loadingAddUser}
+                onClick={handleCreateUser}
+              >
+                {loadingAddUser ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                إنشاء الحساب
+              </Button>
+            </div>
+          </Card>
+        )}
 
         {/* Users Table */}
         <Card className="border-border/60 overflow-hidden">
@@ -435,14 +557,14 @@ export default function DashboardPage() {
 
                   {/* Top-Up */}
                   <div className="col-span-2">
-                    {u.role !== "admin" && (
+                    {u.role !== "admin" ? (
                       <div className="flex items-center gap-1.5">
                         <Input
                           type="number"
                           dir="ltr"
-                          min="1"
                           step="any"
-                          placeholder="DA"
+                          placeholder="+/- DA"
+                          title="موجب للإضافة، سالب للإنقاص"
                           value={topUpAmounts[u.id] || ""}
                           onChange={(e) =>
                             setTopUpAmounts((p) => ({ ...p, [u.id]: e.target.value }))
@@ -463,8 +585,7 @@ export default function DashboardPage() {
                           شحن
                         </Button>
                       </div>
-                    )}
-                    {u.role === "admin" && (
+                    ) : (
                       <span className="text-xs text-muted-foreground">—</span>
                     )}
                   </div>

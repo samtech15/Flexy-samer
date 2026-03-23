@@ -88,15 +88,21 @@ router.post("/auth/register", async (req: Request, res: Response) => {
   const referralCodeGenerated = generateReferralCode(fullName);
 
   let referredById: string | undefined;
-  if (role === "retail" && referralCode) {
+  if (role === "retail") {
+    if (!referralCode) {
+      res.status(400).json({ error: "Bad Request", message: "كود الإحالة مطلوب للتسجيل كتاجر تجزئة — يرجى الحصول عليه من تاجر الجملة الخاص بك" });
+      return;
+    }
     const [referrer] = await db
       .select({ id: usersTable.id, role: usersTable.role })
       .from(usersTable)
       .where(eq(usersTable.referralCode, referralCode))
       .limit(1);
-    if (referrer && referrer.role === "wholesale") {
-      referredById = referrer.id;
+    if (!referrer || referrer.role !== "wholesale") {
+      res.status(400).json({ error: "Bad Request", message: "كود الإحالة غير صحيح أو غير موجود — تأكد من الكود مع تاجر الجملة" });
+      return;
     }
+    referredById = referrer.id;
   }
 
   const [newUser] = await db

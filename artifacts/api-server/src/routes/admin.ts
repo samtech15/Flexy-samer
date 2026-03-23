@@ -43,13 +43,51 @@ router.get("/admin/all-users", requireAuth, requireRole("admin"), async (req: Au
   }
 });
 
+router.post("/admin/users", requireAuth, requireRole("admin"), async (req: AuthenticatedRequest, res) => {
+  try {
+    const { name, shopName, phone, email, password, role, commissionRate } = req.body as {
+      name: string; shopName?: string; phone?: string; email: string;
+      password: string; role: "wholesale" | "retail"; commissionRate?: string;
+    };
+
+    if (!name?.trim() || !email?.trim() || !password || password.length < 6) {
+      return res.status(400).json({ error: "Bad Request", message: "بيانات غير مكتملة أو كلمة المرور قصيرة جداً (6 أحرف على الأقل)" });
+    }
+    if (!["wholesale", "retail"].includes(role)) {
+      return res.status(400).json({ error: "Bad Request", message: "الدور غير صحيح" });
+    }
+
+    const [exists] = await db.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.email, email.trim())).limit(1);
+    if (exists) return res.status(409).json({ error: "Conflict", message: "البريد الإلكتروني مستخدم بالفعل" });
+
+    const passwordHash = await bcrypt.hash(password, 12);
+    const id = crypto.randomUUID();
+    const referralCode = `SF${name.trim().slice(0, 3).toUpperCase()}${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+
+    const [newUser] = await db.insert(usersTable).values({
+      id, name: name.trim(), email: email.trim(),
+      shopName: shopName?.trim() || null,
+      phone: phone?.trim() || null,
+      passwordHash, role,
+      commissionRate: role === "wholesale" ? (commissionRate ?? "5") : "2",
+      referralCode, isActive: true, profileComplete: true,
+    }).returning();
+
+    const { passwordHash: _ph, ...safe } = newUser;
+    res.json({ user: safe, message: `تم إنشاء حساب ${newUser.name} بنجاح` });
+  } catch (err) {
+    req.log.error({ err }, "Failed to create user");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
 router.post("/admin/wholesale-users/:userId/top-up", requireAuth, requireRole("admin"), async (req: AuthenticatedRequest, res) => {
   try {
     const { userId } = req.params;
     const { amount, note } = req.body as { amount: number; note?: string };
 
-    if (!amount || isNaN(Number(amount)) || Number(amount) <= 0) {
-      return res.status(400).json({ error: "Bad Request", message: "يرجى إدخال مبلغ صحيح أكبر من الصفر" });
+    if (!amount || isNaN(Number(amount)) || Number(amount) === 0) {
+      return res.status(400).json({ error: "Bad Request", message: "يرجى إدخال مبلغ صحيح (موجب للإضافة، سالب للإنقاص)" });
     }
 
     const amountNum = Number(amount);
@@ -69,9 +107,10 @@ router.post("/admin/wholesale-users/:userId/top-up", requireAuth, requireRole("a
       .returning();
 
     const { passwordHash: _ph, ...safe } = updated;
+    const action = amountNum > 0 ? `شحن ${amountNum.toFixed(2)} DA` : `إنقاص ${Math.abs(amountNum).toFixed(2)} DA`;
     res.json({
       user: safe,
-      message: `تم شحن ${amountNum.toFixed(2)} DA لحساب ${target.name} بنجاح`,
+      message: `تم ${action} من حساب ${target.name} بنجاح`,
       note: note || null,
     });
   } catch (err) {

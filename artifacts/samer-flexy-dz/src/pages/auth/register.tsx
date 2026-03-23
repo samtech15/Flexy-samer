@@ -56,6 +56,10 @@ export default function RegisterPage() {
       toast({ title: "كلمة المرور يجب أن تكون 8 أحرف على الأقل", variant: "destructive" });
       return;
     }
+    if (role === "retail" && !referralCode.trim()) {
+      toast({ title: "كود الإحالة مطلوب", description: "يرجى إدخال كود إحالة تاجر الجملة الخاص بك للمتابعة", variant: "destructive" });
+      return;
+    }
     if (!acceptTerms) {
       toast({ title: "يجب الموافقة على الشروط والأحكام للمتابعة", variant: "destructive" });
       return;
@@ -74,7 +78,7 @@ export default function RegisterPage() {
           email: email.trim(),
           password,
           role,
-          referralCode: role === "retail" ? (referralCode.trim() || null) : null,
+          referralCode: referralCode.trim() || null,
         }),
       });
 
@@ -302,7 +306,7 @@ export default function RegisterPage() {
               )}
             </div>
 
-            {/* Referral Code (retail only) */}
+            {/* Referral Code (retail only - REQUIRED) */}
             {role === "retail" && (
               <motion.div
                 initial={{ opacity: 0, height: 0 }}
@@ -313,17 +317,19 @@ export default function RegisterPage() {
                 <Label htmlFor="referralCode" className="flex items-center gap-2">
                   <ArrowLeft className="h-4 w-4 text-muted-foreground" />
                   كود إحالة بائع الجملة
+                  <span className="text-destructive text-xs font-bold">* مطلوب</span>
                 </Label>
                 <Input
                   id="referralCode"
                   dir="ltr"
                   value={referralCode}
-                  onChange={(e) => setReferralCode(e.target.value)}
-                  placeholder="أدخل كود بائع الجملة المتعامل معه"
-                  className="h-11 text-left uppercase"
+                  onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
+                  placeholder="مثال: SFSAL1A2B"
+                  className="h-11 text-left uppercase font-mono"
+                  required
                 />
-                <p className="text-xs text-muted-foreground">
-                  إذا أحالك بائع جملة، أدخل كوده لتفعيل العمولات التلقائية وربط حسابك بشبكته
+                <p className="text-xs text-amber-500 font-medium">
+                  ⚠️ كود الإحالة مطلوب لإنشاء حساب تاجر تجزئة — احصل عليه من تاجر الجملة الخاص بك
                 </p>
               </motion.div>
             )}
