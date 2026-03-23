@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { usersTable } from "@workspace/db/schema";
-import { eq, sql, desc } from "drizzle-orm";
+import { usersTable, transactionsTable, commissionsTable } from "@workspace/db/schema";
+import { eq, sql, desc, or } from "drizzle-orm";
 import { requireAuth, requireRole, type AuthenticatedRequest } from "../lib/auth";
 
 const router: IRouter = Router();
@@ -93,6 +93,38 @@ router.patch("/admin/users/:userId/toggle-active", requireAuth, requireRole("adm
     res.json({ user: safe, message: updated.isActive ? "تم تفعيل الحساب" : "تم إيقاف الحساب" });
   } catch (err) {
     req.log.error({ err }, "Failed to toggle user");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.delete("/admin/users/:userId", requireAuth, requireRole("admin"), async (req: AuthenticatedRequest, res) => {
+  try {
+    const { userId } = req.params;
+
+    if (userId === req.user!.id) {
+      return res.status(400).json({ error: "Bad Request", message: "لا يمكنك حذف حسابك الخاص" });
+    }
+
+    const [target] = await db.select({ id: usersTable.id, name: usersTable.name, role: usersTable.role }).from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+    if (!target) {
+      return res.status(404).json({ error: "Not Found", message: "المستخدم غير موجود" });
+    }
+
+    if (target.role === "admin") {
+      return res.status(403).json({ error: "Forbidden", message: "لا يمكن حذف حساب مدير" });
+    }
+
+    await db.transaction(async (tx) => {
+      await tx.delete(transactionsTable).where(eq(transactionsTable.userId, userId));
+      await tx.delete(commissionsTable).where(
+        or(eq(commissionsTable.retailId, userId), eq(commissionsTable.wholesaleId, userId))
+      );
+      await tx.delete(usersTable).where(eq(usersTable.id, userId));
+    });
+
+    res.json({ message: `تم حذف حساب ${target.name} بنجاح` });
+  } catch (err) {
+    req.log.error({ err }, "Failed to delete user");
     res.status(500).json({ error: "Internal server error" });
   }
 });

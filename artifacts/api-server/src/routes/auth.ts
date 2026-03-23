@@ -111,17 +111,13 @@ router.post("/auth/register", async (req: Request, res: Response) => {
       referralCode: referralCodeGenerated,
       referredBy: referredById,
       commissionRate: "2",
-      isActive: true,
+      isActive: false,
       profileComplete: true,
     })
     .returning();
 
-  const sessionData: SessionData = { userId: newUser.id };
-  const sid = await createSession(sessionData);
-  setSessionCookie(res, sid);
-
   const { passwordHash: __, ...safeUser } = newUser;
-  res.status(201).json({ user: safeUser });
+  res.status(201).json({ user: safeUser, pendingActivation: true });
 });
 
 router.post("/auth/login", async (req: Request, res: Response) => {
@@ -157,7 +153,13 @@ router.post("/auth/login", async (req: Request, res: Response) => {
   }
 
   if (!user.isActive) {
-    res.status(403).json({ error: "Forbidden", message: "الحساب موقوف. يرجى التواصل مع الإدارة" });
+    let message = "الحساب موقوف. يرجى التواصل مع الإدارة";
+    if (user.role === "wholesale") {
+      message = "حسابك في انتظار التفعيل من المطور. يرجى التواصل معه.";
+    } else if (user.role === "retail") {
+      message = "حسابك في انتظار التفعيل من بائع الجملة الخاص بك.";
+    }
+    res.status(403).json({ error: "PendingActivation", message });
     return;
   }
 
@@ -239,7 +241,7 @@ router.get("/dashboard/stats", async (req: Request, res: Response) => {
       .from(commissionsTable)
       .where(
         and(
-          eq(commissionsTable.wholesalerId, user.id),
+          eq(commissionsTable.wholesaleId, user.id),
           gte(commissionsTable.createdAt, thirtyDaysAgo),
         ),
       );

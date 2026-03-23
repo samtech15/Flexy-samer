@@ -8,7 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import {
   Store, UserCircle2, Smartphone, Phone, Mail, Building2,
-  ArrowLeft, Lock, Eye, EyeOff, Loader2, ShieldCheck,
+  ArrowLeft, Lock, Eye, EyeOff, Loader2, ShieldCheck, Clock, CheckCircle2,
 } from "lucide-react";
 import { motion } from "framer-motion";
 
@@ -17,6 +17,7 @@ type RoleOption = "retail" | "wholesale";
 export default function RegisterPage() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
+  const [pendingActivation, setPendingActivation] = useState<{ name: string; role: RoleOption } | null>(null);
 
   const params = new URLSearchParams(window.location.search);
   const initialReferral = params.get("ref") || "";
@@ -88,11 +89,7 @@ export default function RegisterPage() {
         return;
       }
 
-      toast({
-        title: "تم إنشاء الحساب بنجاح 🎉",
-        description: `مرحباً ${data.user?.name}! سجّل دخولك للبدء.`,
-      });
-      setLocation(`/auth/login?email=${encodeURIComponent(email.trim())}`);
+      setPendingActivation({ name: data.user?.name || fullName, role });
     } catch {
       toast({ title: "خطأ في الاتصال", description: "تأكد من اتصالك بالإنترنت", variant: "destructive" });
     } finally {
@@ -104,6 +101,44 @@ export default function RegisterPage() {
     <div className="min-h-screen w-full flex items-center justify-center bg-background relative overflow-hidden p-4 py-10">
       <div className="absolute top-0 right-0 w-[600px] h-[600px] bg-primary/8 rounded-full blur-[120px] pointer-events-none" />
       <div className="absolute bottom-0 left-0 w-[400px] h-[400px] bg-blue-500/6 rounded-full blur-[100px] pointer-events-none" />
+
+      {pendingActivation ? (
+        <motion.div
+          initial={{ opacity: 0, scale: 0.9 }}
+          animate={{ opacity: 1, scale: 1 }}
+          className="relative z-10 w-full max-w-md"
+        >
+          <Card className="p-8 text-center border-amber-500/20 bg-amber-500/5 space-y-4">
+            <div className="flex justify-center">
+              <div className="w-20 h-20 rounded-full bg-amber-500/10 border-2 border-amber-500/30 flex items-center justify-center">
+                <Clock className="w-10 h-10 text-amber-500" />
+              </div>
+            </div>
+            <div>
+              <h2 className="text-xl font-bold mb-2">مرحباً {pendingActivation.name}!</h2>
+              <p className="text-muted-foreground text-sm leading-relaxed">
+                {pendingActivation.role === "wholesale"
+                  ? "تم إنشاء حسابك بنجاح. حسابك في انتظار التفعيل من المطور. سيتم إشعارك عند التفعيل."
+                  : "تم إنشاء حسابك بنجاح. حسابك في انتظار التفعيل من بائع الجملة الخاص بك. تواصل معه لتفعيل حسابك."}
+              </p>
+            </div>
+            <div className="flex flex-col gap-2 pt-2">
+              <div className="flex items-center gap-2 text-xs text-muted-foreground bg-muted/30 rounded-lg p-3">
+                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                <span>تم تسجيل بياناتك بنجاح في النظام</span>
+              </div>
+              <div className="flex items-center gap-2 text-xs text-muted-foreground bg-muted/30 rounded-lg p-3">
+                <Clock className="w-4 h-4 text-amber-500 shrink-0" />
+                <span>الحساب في انتظار التفعيل من {pendingActivation.role === "wholesale" ? "المطور" : "بائع الجملة"}</span>
+              </div>
+            </div>
+            <Button variant="outline" className="w-full mt-2" onClick={() => setLocation("/auth/login")}>
+              العودة لتسجيل الدخول
+            </Button>
+          </Card>
+        </motion.div>
+      ) : (
+      <>
 
       {["📱", "💳", "🏪", "⚡", "🔧"].map((icon, i) => (
         <motion.div
@@ -348,6 +383,7 @@ export default function RegisterPage() {
           </div>
         </Card>
       </motion.div>
+      </>)}
     </div>
   );
 }

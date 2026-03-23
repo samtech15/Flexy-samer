@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useGetCommissionStats, useGetRetailUsers, useListCommissions } from "@workspace/api-client-react";
 import { useAuth } from "@/hooks/use-auth";
-import { Network, TrendingUp, Users, Copy, CheckCheck, ToggleLeft, ToggleRight, SendHorizonal, Loader2 } from "lucide-react";
+import { Network, TrendingUp, Users, Copy, CheckCheck, ToggleLeft, ToggleRight, SendHorizonal, Loader2, MinusCircle } from "lucide-react";
 import { format } from "date-fns";
 import { arDZ } from "date-fns/locale";
 import { useState } from "react";
@@ -22,7 +22,9 @@ export default function CommissionsPage() {
 
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [sendingId, setSendingId] = useState<string | null>(null);
+  const [deductingId, setDeductingId] = useState<string | null>(null);
   const [sendAmounts, setSendAmounts] = useState<Record<string, string>>({});
+  const [deductAmounts, setDeductAmounts] = useState<Record<string, string>>({});
 
   const referralLink = `${window.location.origin}/auth/register?ref=${user?.referralCode}`;
 
@@ -51,6 +53,37 @@ export default function CommissionsPage() {
       toast({ title: "خطأ في الاتصال", variant: "destructive" });
     } finally {
       setTogglingId(null);
+    }
+  };
+
+  const handleDeductBalance = async (userId: string, userName: string) => {
+    const rawAmount = deductAmounts[userId];
+    const amount = parseFloat(rawAmount || "0");
+    if (!amount || amount <= 0) {
+      toast({ title: "يرجى إدخال مبلغ صحيح", variant: "destructive" });
+      return;
+    }
+    setDeductingId(userId);
+    try {
+      const res = await fetch(`/api/commissions/retail-users/${userId}/deduct-balance`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ amount }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast({ title: "فشل الإنقاص", description: data.message, variant: "destructive" });
+      } else {
+        toast({ title: data.message });
+        setDeductAmounts((prev) => ({ ...prev, [userId]: "" }));
+        refetchRetail();
+        queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+      }
+    } catch {
+      toast({ title: "خطأ في الاتصال", variant: "destructive" });
+    } finally {
+      setDeductingId(null);
     }
   };
 
@@ -214,7 +247,37 @@ export default function CommissionsPage() {
                         ) : (
                           <SendHorizonal className="h-3.5 w-3.5" />
                         )}
-                        إرسال رصيد
+                        إرسال
+                      </Button>
+                    </div>
+
+                    {/* Deduct Balance */}
+                    <div className="flex items-center gap-1.5 flex-1 min-w-[180px]">
+                      <Input
+                        type="number"
+                        dir="ltr"
+                        min="1"
+                        step="any"
+                        placeholder="إنقاص (DA)"
+                        value={deductAmounts[u.id] || ""}
+                        onChange={(e) =>
+                          setDeductAmounts((prev) => ({ ...prev, [u.id]: e.target.value }))
+                        }
+                        className="h-8 text-xs text-left border-red-500/30 focus-visible:ring-red-500/30"
+                      />
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 text-xs gap-1.5 shrink-0 border-red-500/30 text-red-500 hover:bg-red-500/10 hover:text-red-600"
+                        disabled={deductingId === u.id}
+                        onClick={() => handleDeductBalance(u.id, u.name)}
+                      >
+                        {deductingId === u.id ? (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        ) : (
+                          <MinusCircle className="h-3.5 w-3.5" />
+                        )}
+                        إنقاص
                       </Button>
                     </div>
                   </div>

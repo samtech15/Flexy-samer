@@ -203,4 +203,60 @@ router.post("/commissions/retail-users/:userId/send-balance", requireAuth, requi
   }
 });
 
+router.post("/commissions/retail-users/:userId/deduct-balance", requireAuth, requireRole("wholesale", "admin"), async (req: AuthenticatedRequest, res) => {
+  try {
+    const sender = req.user!;
+    const { userId } = req.params;
+    const { amount } = req.body as { amount: number };
+
+    if (!amount || isNaN(Number(amount)) || Number(amount) <= 0) {
+      return res.status(400).json({ error: "Bad Request", message: "يرجى إدخال مبلغ صحيح أكبر من الصفر" });
+    }
+
+    const amountNum = Number(amount);
+
+    const [target] = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+    if (!target) {
+      return res.status(404).json({ error: "Not Found", message: "المستخدم غير موجود" });
+    }
+
+    const isAdmin = sender.role === "admin";
+    if (!isAdmin && target.referredBy !== sender.id) {
+      return res.status(403).json({ error: "Forbidden", message: "ليس لديك صلاحية تعديل رصيد هذا المستخدم" });
+    }
+
+    const targetBalance = parseFloat(target.balance);
+    if (targetBalance < amountNum) {
+      return res.status(400).json({ error: "Insufficient Balance", message: `رصيد التاجر غير كافٍ (${targetBalance.toFixed(2)} DA)` });
+    }
+
+    await db.transaction(async (tx) => {
+      await tx
+        .update(usersTable)
+        .set({
+          balance: sql`${usersTable.balance} - ${amountNum.toFixed(2)}`,
+          updatedAt: new Date(),
+        })
+        .where(eq(usersTable.id, userId));
+
+      if (!isAdmin) {
+        await tx
+          .update(usersTable)
+          .set({
+            balance: sql`${usersTable.balance} + ${amountNum.toFixed(2)}`,
+            updatedAt: new Date(),
+          })
+          .where(eq(usersTable.id, sender.id));
+      }
+    });
+
+    res.json({
+      message: `تم إنقاص ${amountNum.toFixed(2)} DA من رصيد ${target.name} بنجاح`,
+    });
+  } catch (err) {
+    req.log.error({ err }, "Failed to deduct balance");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
 export default router;

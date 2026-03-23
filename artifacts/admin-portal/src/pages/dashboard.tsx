@@ -9,7 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import {
   Shield, LogOut, Users, Wallet, TrendingUp, Search,
   Loader2, SendHorizonal, ToggleLeft, ToggleRight,
-  RefreshCw, UserCheck, UserX,
+  RefreshCw, UserCheck, UserX, Trash2,
 } from "lucide-react";
 import { format } from "date-fns";
 import { arDZ } from "date-fns/locale";
@@ -38,6 +38,7 @@ export default function DashboardPage() {
   const [topUpNotes, setTopUpNotes] = useState<Record<string, string>>({});
   const [loadingTopUp, setLoadingTopUp] = useState<string | null>(null);
   const [loadingToggle, setLoadingToggle] = useState<string | null>(null);
+  const [loadingDelete, setLoadingDelete] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"wholesale" | "all">("wholesale");
 
   const { data: meData } = useQuery({
@@ -103,6 +104,29 @@ export default function DashboardPage() {
       toast({ title: "خطأ في الاتصال", variant: "destructive" });
     } finally {
       setLoadingTopUp(null);
+    }
+  };
+
+  const handleDelete = async (userId: string, userName: string) => {
+    if (!window.confirm(`هل أنت متأكد من حذف حساب "${userName}"؟ لا يمكن التراجع عن هذا.`)) return;
+    setLoadingDelete(userId);
+    try {
+      const res = await fetch(`/api/admin/users/${userId}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast({ title: "فشل الحذف", description: data.message, variant: "destructive" });
+      } else {
+        toast({ title: data.message });
+        refetchWholesale();
+        if (activeTab === "all") refetchAll();
+      }
+    } catch {
+      toast({ title: "خطأ في الاتصال", variant: "destructive" });
+    } finally {
+      setLoadingDelete(null);
     }
   };
 
@@ -263,7 +287,8 @@ export default function DashboardPage() {
                 <div className="col-span-1 text-center">النوع</div>
                 <div className="col-span-1 text-center">الحالة</div>
                 <div className="col-span-2 text-left">الرصيد</div>
-                <div className="col-span-3 text-center">شحن الرصيد</div>
+                <div className="col-span-2 text-center">شحن الرصيد</div>
+                <div className="col-span-1 text-center">حذف</div>
               </div>
 
               {filteredUsers.map((u) => (
@@ -324,7 +349,7 @@ export default function DashboardPage() {
                   </div>
 
                   {/* Top-Up */}
-                  <div className="col-span-3">
+                  <div className="col-span-2">
                     {u.role !== "admin" && (
                       <div className="flex items-center gap-1.5">
                         <Input
@@ -337,7 +362,7 @@ export default function DashboardPage() {
                           onChange={(e) =>
                             setTopUpAmounts((p) => ({ ...p, [u.id]: e.target.value }))
                           }
-                          className="h-8 text-xs text-left bg-input/50 w-24"
+                          className="h-8 text-xs text-left bg-input/50 w-20"
                         />
                         <Button
                           size="sm"
@@ -356,6 +381,24 @@ export default function DashboardPage() {
                     )}
                     {u.role === "admin" && (
                       <span className="text-xs text-muted-foreground">—</span>
+                    )}
+                  </div>
+
+                  {/* Delete */}
+                  <div className="col-span-1 flex justify-center">
+                    {u.role !== "admin" && (
+                      <button
+                        onClick={() => handleDelete(u.id, u.name)}
+                        disabled={loadingDelete === u.id}
+                        title="حذف الحساب"
+                        className="inline-flex items-center justify-center w-8 h-8 rounded-md text-red-400 hover:bg-red-500/10 hover:text-red-500 transition-colors disabled:opacity-50"
+                      >
+                        {loadingDelete === u.id ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-3.5 w-3.5" />
+                        )}
+                      </button>
                     )}
                   </div>
                 </div>
