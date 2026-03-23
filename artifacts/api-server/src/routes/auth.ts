@@ -9,9 +9,11 @@ import {
   getSessionId,
   createSession,
   generateReferralCode,
+  requireAuth,
   SESSION_COOKIE,
   SESSION_TTL,
   type SessionData,
+  type AuthenticatedRequest,
 } from "../lib/auth";
 
 const router: IRouter = Router();
@@ -379,6 +381,47 @@ router.get("/dashboard/stats", async (req: Request, res: Response) => {
     recentTransactions: recentTx,
     monthlyData,
   });
+});
+
+router.get("/markup/config", requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const [user] = await db.select().from(usersTable).where(eq(usersTable.id, req.user!.id)).limit(1);
+    if (!user) return res.status(404).json({ error: "Not found" });
+    res.json({ markupConfig: user.markupConfig ?? { flexy: 5, iptv: 5, games: 5, default: 5 } });
+  } catch (err) {
+    req.log?.error({ err }, "Failed to get markup config");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+const VALID_MARKUPS = [2, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50];
+
+router.patch("/markup/config", requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { flexy, iptv, games } = req.body as { flexy?: number; iptv?: number; games?: number };
+
+    const validate = (v: unknown) =>
+      v !== undefined && (VALID_MARKUPS.includes(Number(v)) || Number(v) === 0);
+
+    const newConfig: Record<string, number> = {};
+    if (flexy !== undefined && validate(flexy)) newConfig.flexy = Number(flexy);
+    if (iptv !== undefined && validate(iptv)) newConfig.iptv = Number(iptv);
+    if (games !== undefined && validate(games)) newConfig.games = Number(games);
+
+    const [current] = await db.select().from(usersTable).where(eq(usersTable.id, req.user!.id)).limit(1);
+    const merged = { ...((current.markupConfig as object) ?? {}), ...newConfig };
+
+    const [updated] = await db
+      .update(usersTable)
+      .set({ markupConfig: merged, updatedAt: new Date() })
+      .where(eq(usersTable.id, req.user!.id))
+      .returning();
+
+    res.json({ markupConfig: updated.markupConfig, message: "تم حفظ هوامش الربح بنجاح" });
+  } catch (err) {
+    req.log?.error({ err }, "Failed to update markup config");
+    res.status(500).json({ error: "Internal server error" });
+  }
 });
 
 export default router;

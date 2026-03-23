@@ -11,6 +11,7 @@ import {
   Users, 
   PackageSearch,
   Network,
+  TrendingUp,
   Bell,
   LogOut,
   Moon,
@@ -83,6 +84,7 @@ export function AppSidebar() {
 
   const wholesaleItems = [
     { title: "شبكتي", url: "/wholesale/commissions", icon: Network, roles: ["wholesale", "admin"] },
+    { title: "هوامش الربح", url: "/markup", icon: TrendingUp, roles: ["wholesale"] },
   ];
 
   const filteredNav = navItems.filter(item => item.roles.includes(user?.role as string));

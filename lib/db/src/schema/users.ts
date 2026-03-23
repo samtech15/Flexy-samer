@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, numeric, pgEnum, boolean } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, numeric, pgEnum, boolean, jsonb } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -20,6 +20,7 @@ export const usersTable = pgTable("users", {
   profileComplete: boolean("profile_complete").notNull().default(false),
   pinEnabled: boolean("pin_enabled").notNull().default(false),
   pinCode: text("pin_code"),
+  markupConfig: jsonb("markup_config").$type<{ flexy?: number; iptv?: number; games?: number; default?: number }>(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

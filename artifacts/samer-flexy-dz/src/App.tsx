@@ -17,6 +17,7 @@ import WalletPage from "@/pages/wallet";
 import AdminUsersPage from "@/pages/admin-users";
 import AdminProductsPage from "@/pages/admin-products";
 import CommissionsPage from "@/pages/commissions";
+import MarkupPage from "@/pages/markup";
 import NotificationsPage from "@/pages/notifications";
 import SettingsPage from "@/pages/settings";
 import NotFound from "@/pages/not-found";
@@ -52,7 +53,15 @@ function DeveloperFloat() {
               <p className="text-xs text-muted-foreground font-mono tracking-wide">SAMER ABDENNOUR</p>
             </div>
           </div>
-          <p className="text-xs text-muted-foreground mb-3">مطوّر المنصة — تواصل معي عبر واتساب</p>
+          <p className="text-xs text-muted-foreground mb-3">مطوّر المنصة — تواصل معي</p>
+          <a
+            href="mailto:samtech9715@gmail.com"
+            className="flex items-center gap-2 w-full bg-muted hover:bg-muted/80 text-foreground rounded-xl px-3 py-2 transition-colors text-xs mb-2"
+            dir="ltr"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4 shrink-0"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+            samtech9715@gmail.com
+          </a>
           <a
             href={waLink}
             target="_blank"
@@ -97,6 +106,7 @@ function Router() {
       <Route path="/admin/users" component={AdminUsersPage} />
       <Route path="/admin/products" component={AdminProductsPage} />
       <Route path="/wholesale/commissions" component={CommissionsPage} />
+      <Route path="/markup" component={MarkupPage} />
       <Route path="/notifications" component={NotificationsPage} />
       <Route path="/settings" component={SettingsPage} />
       <Route component={NotFound} />

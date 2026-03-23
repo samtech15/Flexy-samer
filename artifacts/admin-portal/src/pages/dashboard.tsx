@@ -589,18 +589,17 @@ export default function DashboardPage() {
                       </div>
                       {u.role === "wholesale" && (
                         <div className="space-y-1">
-                          <label className="text-xs text-muted-foreground">نسبة العمولة (%)</label>
-                          <Input
+                          <label className="text-xs text-muted-foreground">هامش الربح (%)</label>
+                          <select
                             dir="ltr"
-                            type="number"
-                            min="0"
-                            max="50"
-                            step="0.5"
                             value={editUserData[u.id].commissionRate}
                             onChange={(e) => setEditUserData((p) => ({ ...p, [u.id]: { ...p[u.id], commissionRate: e.target.value } }))}
-                            className="h-8 text-xs bg-background"
-                            placeholder="2"
-                          />
+                            className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+                          >
+                            {[2,5,10,15,20,25,30,35,40,45,50].map((v) => (
+                              <option key={v} value={String(v)}>{v}%</option>
+                            ))}
+                          </select>
                         </div>
                       )}
                     </div>
