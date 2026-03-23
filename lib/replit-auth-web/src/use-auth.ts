@@ -4,6 +4,8 @@ export interface AuthUser {
   id: string;
   name: string;
   email: string;
+  shopName?: string | null;
+  phone?: string | null;
   role: "admin" | "wholesale" | "retail";
   balance: string;
   referralCode?: string | null;
@@ -17,13 +19,14 @@ export interface AuthState {
   user: AuthUser | null;
   isLoading: boolean;
   isAuthenticated: boolean;
-  login: () => void;
-  logout: () => void;
+  refresh: () => void;
+  logout: () => Promise<void>;
 }
 
 export function useAuth(): AuthState {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [tick, setTick] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -49,23 +52,23 @@ export function useAuth(): AuthState {
     return () => {
       cancelled = true;
     };
+  }, [tick]);
+
+  const refresh = useCallback(() => {
+    setIsLoading(true);
+    setTick((t) => t + 1);
   }, []);
 
-  const login = useCallback(() => {
-    const base = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? "/";
-    const cleanBase = base.replace(/\/+$/, "") || "/";
-    window.location.href = `/api/login?returnTo=${encodeURIComponent(cleanBase)}`;
-  }, []);
-
-  const logout = useCallback(() => {
-    window.location.href = "/api/logout";
+  const logout = useCallback(async () => {
+    await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
+    setUser(null);
   }, []);
 
   return {
     user,
     isLoading,
     isAuthenticated: !!user,
-    login,
+    refresh,
     logout,
   };
 }

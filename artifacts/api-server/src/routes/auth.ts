@@ -1,71 +1,53 @@
-import * as oidcLib from "openid-client";
 import { Router, type IRouter, type Request, type Response } from "express";
 import { db } from "@workspace/db";
 import { usersTable, transactionsTable, commissionsTable } from "@workspace/db/schema";
-import { eq, sum, count, desc, gte, and, sql } from "drizzle-orm";
+import { eq, sum, count, desc, gte, and, sql, or } from "drizzle-orm";
 import { z } from "zod";
+import bcrypt from "bcryptjs";
 import {
   clearSession,
-  getOidcConfig,
   getSessionId,
   createSession,
-  getOrCreateUser,
+  generateReferralCode,
   SESSION_COOKIE,
   SESSION_TTL,
   type SessionData,
 } from "../lib/auth";
 
-const OIDC_COOKIE_TTL = 10 * 60 * 1000;
-
 const router: IRouter = Router();
 
 const registerSchema = z.object({
-  role: z.enum(["wholesale", "retail"]).optional().default("retail"),
+  shopName: z.string().min(2, "اسم المحل مطلوب"),
+  fullName: z.string().min(2, "الاسم الكامل مطلوب"),
+  phone: z.string().min(9, "رقم الهاتف غير صحيح").regex(/^[0-9+\s]+$/, "رقم الهاتف غير صحيح"),
+  email: z.string().email("البريد الإلكتروني غير صحيح"),
+  password: z.string().min(8, "كلمة المرور يجب أن تكون 8 أحرف على الأقل"),
+  role: z.enum(["wholesale", "retail"]).default("retail"),
   referralCode: z.string().nullable().optional(),
-  shopName: z.string().min(1).optional(),
-  phone: z.string().min(8).optional(),
-  fullName: z.string().min(1).optional(),
 });
 
-const updateProfileSchema = z.object({
-  name: z.string().min(1).optional(),
+const loginSchema = z.object({
+  emailOrPhone: z.string().min(1, "البريد الإلكتروني أو رقم الهاتف مطلوب"),
+  password: z.string().min(1, "كلمة المرور مطلوبة"),
 });
-
-function getOrigin(req: Request): string {
-  const proto = req.headers["x-forwarded-proto"] || "https";
-  const host = req.headers["x-forwarded-host"] || req.headers["host"] || "localhost";
-  return `${proto}://${host}`;
-}
 
 function setSessionCookie(res: Response, sid: string) {
   res.cookie(SESSION_COOKIE, sid, {
     httpOnly: true,
     secure: true,
-    sameSite: "lax",
+    sameSite: "none",
     path: "/",
     maxAge: SESSION_TTL,
   });
 }
 
-function setOidcCookie(res: Response, name: string, value: string) {
-  res.cookie(name, value, {
-    httpOnly: true,
-    secure: true,
-    sameSite: "lax",
-    path: "/",
-    maxAge: OIDC_COOKIE_TTL,
-  });
-}
-
-function getSafeReturnTo(value: unknown): string {
-  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")) {
-    return "/";
-  }
-  return value;
-}
-
 router.get("/auth/user", (req: Request, res: Response) => {
-  res.json({ user: req.user ?? null });
+  if (req.user) {
+    const { passwordHash: _, ...safeUser } = req.user as typeof usersTable.$inferSelect & { passwordHash?: string | null };
+    res.json({ user: safeUser });
+  } else {
+    res.json({ user: null });
+  }
 });
 
 router.get("/auth/me", (req: Request, res: Response) => {
@@ -73,117 +55,118 @@ router.get("/auth/me", (req: Request, res: Response) => {
     res.status(401).json({ error: "Unauthorized", message: "Not authenticated" });
     return;
   }
-  res.json(req.user);
+  const { passwordHash: _, ...safeUser } = req.user as typeof usersTable.$inferSelect & { passwordHash?: string | null };
+  res.json(safeUser);
 });
 
-router.get("/login", async (req: Request, res: Response) => {
-  try {
-    const config = await getOidcConfig();
-    const callbackUrl = `${getOrigin(req)}/api/callback`;
-    const returnTo = getSafeReturnTo(req.query.returnTo);
-
-    const state = oidcLib.randomState();
-    const nonce = oidcLib.randomNonce();
-    const codeVerifier = oidcLib.randomPKCECodeVerifier();
-    const codeChallenge = await oidcLib.calculatePKCECodeChallenge(codeVerifier);
-
-    const redirectTo = oidcLib.buildAuthorizationUrl(config, {
-      redirect_uri: callbackUrl,
-      scope: "openid email profile offline_access",
-      code_challenge: codeChallenge,
-      code_challenge_method: "S256",
-      state,
-      nonce,
-    });
-
-    setOidcCookie(res, "code_verifier", codeVerifier);
-    setOidcCookie(res, "nonce", nonce);
-    setOidcCookie(res, "state", state);
-    setOidcCookie(res, "return_to", returnTo);
-
-    res.redirect(redirectTo.href);
-  } catch (err) {
-    console.error("Login error:", err);
-    res.status(500).json({ error: "Failed to initiate login" });
+router.post("/auth/register", async (req: Request, res: Response) => {
+  const parsed = registerSchema.safeParse(req.body);
+  if (!parsed.success) {
+    const firstError = parsed.error.errors[0];
+    res.status(400).json({ error: "Invalid request", message: firstError?.message || "بيانات غير صحيحة" });
+    return;
   }
+
+  const { shopName, fullName, phone, email, password, role, referralCode } = parsed.data;
+
+  const existingByEmail = await db.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.email, email)).limit(1);
+  if (existingByEmail.length > 0) {
+    res.status(409).json({ error: "Conflict", message: "البريد الإلكتروني مستخدم بالفعل" });
+    return;
+  }
+
+  const existingByPhone = await db.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.phone, phone)).limit(1);
+  if (existingByPhone.length > 0) {
+    res.status(409).json({ error: "Conflict", message: "رقم الهاتف مستخدم بالفعل" });
+    return;
+  }
+
+  const passwordHash = await bcrypt.hash(password, 12);
+  const id = crypto.randomUUID();
+  const referralCodeGenerated = generateReferralCode(fullName);
+
+  let referredById: string | undefined;
+  if (role === "retail" && referralCode) {
+    const [referrer] = await db
+      .select({ id: usersTable.id, role: usersTable.role })
+      .from(usersTable)
+      .where(eq(usersTable.referralCode, referralCode))
+      .limit(1);
+    if (referrer && referrer.role === "wholesale") {
+      referredById = referrer.id;
+    }
+  }
+
+  const [newUser] = await db
+    .insert(usersTable)
+    .values({
+      id,
+      name: fullName,
+      email,
+      shopName,
+      phone,
+      passwordHash,
+      role,
+      balance: "0",
+      referralCode: referralCodeGenerated,
+      referredBy: referredById,
+      commissionRate: "2",
+      isActive: true,
+      profileComplete: true,
+    })
+    .returning();
+
+  const sessionData: SessionData = { userId: newUser.id };
+  const sid = await createSession(sessionData);
+  setSessionCookie(res, sid);
+
+  const { passwordHash: __, ...safeUser } = newUser;
+  res.status(201).json({ user: safeUser });
 });
 
-router.get("/callback", async (req: Request, res: Response) => {
-  try {
-    const config = await getOidcConfig();
-    const callbackUrl = `${getOrigin(req)}/api/callback`;
-
-    const codeVerifier = req.cookies?.code_verifier;
-    const nonce = req.cookies?.nonce;
-    const expectedState = req.cookies?.state;
-    const returnTo = getSafeReturnTo(req.cookies?.return_to);
-
-    if (!codeVerifier || !expectedState) {
-      res.redirect("/api/login");
-      return;
-    }
-
-    const currentUrl = new URL(
-      `${callbackUrl}?${new URL(req.url, `http://${req.headers.host}`).searchParams}`,
-    );
-
-    let tokens: oidcLib.TokenEndpointResponse & oidcLib.TokenEndpointResponseHelpers;
-    try {
-      tokens = await oidcLib.authorizationCodeGrant(config, currentUrl, {
-        pkceCodeVerifier: codeVerifier,
-        expectedNonce: nonce,
-        expectedState,
-        idTokenExpected: true,
-      });
-    } catch {
-      res.redirect("/api/login");
-      return;
-    }
-
-    const claims = tokens.claims();
-    if (!claims?.sub) {
-      res.redirect("/api/login");
-      return;
-    }
-
-    const dbUser = await getOrCreateUser({
-      id: claims.sub,
-      name: (claims.name as string | undefined) || (claims.preferred_username as string | undefined) || "مستخدم",
-      email: claims.email as string | undefined,
-    });
-
-    const now = Math.floor(Date.now() / 1000);
-    const sessionData: SessionData = {
-      userId: dbUser.id,
-      access_token: tokens.access_token,
-      refresh_token: tokens.refresh_token,
-      expires_at: tokens.expiresIn() ? now + tokens.expiresIn()! : claims.exp,
-    };
-
-    const sid = await createSession(sessionData);
-    setSessionCookie(res, sid);
-
-    res.redirect(returnTo || "/");
-  } catch (err) {
-    console.error("Callback error:", err);
-    res.redirect("/api/login");
+router.post("/auth/login", async (req: Request, res: Response) => {
+  const parsed = loginSchema.safeParse(req.body);
+  if (!parsed.success) {
+    const firstError = parsed.error.errors[0];
+    res.status(400).json({ error: "Invalid request", message: firstError?.message || "بيانات غير صحيحة" });
+    return;
   }
-});
 
-router.get("/logout", async (req: Request, res: Response) => {
-  try {
-    const sid = getSessionId(req);
-    await clearSession(res, sid);
+  const { emailOrPhone, password } = parsed.data;
 
-    const config = await getOidcConfig();
-    const logoutUrl = oidcLib.buildEndSessionUrl(config, {
-      post_logout_redirect_uri: `${getOrigin(req)}/`,
-    });
+  const [user] = await db
+    .select()
+    .from(usersTable)
+    .where(
+      or(
+        eq(usersTable.email, emailOrPhone),
+        eq(usersTable.phone, emailOrPhone),
+      ),
+    )
+    .limit(1);
 
-    res.redirect(logoutUrl.href);
-  } catch {
-    res.redirect("/");
+  if (!user || !user.passwordHash) {
+    res.status(401).json({ error: "Unauthorized", message: "البريد الإلكتروني أو كلمة المرور غير صحيحة" });
+    return;
   }
+
+  const passwordValid = await bcrypt.compare(password, user.passwordHash);
+  if (!passwordValid) {
+    res.status(401).json({ error: "Unauthorized", message: "البريد الإلكتروني أو كلمة المرور غير صحيحة" });
+    return;
+  }
+
+  if (!user.isActive) {
+    res.status(403).json({ error: "Forbidden", message: "الحساب موقوف. يرجى التواصل مع الإدارة" });
+    return;
+  }
+
+  const sessionData: SessionData = { userId: user.id };
+  const sid = await createSession(sessionData);
+  setSessionCookie(res, sid);
+
+  const { passwordHash: _, ...safeUser } = user;
+  res.json({ user: safeUser });
 });
 
 router.post("/auth/logout", async (req: Request, res: Response) => {
@@ -192,163 +175,100 @@ router.post("/auth/logout", async (req: Request, res: Response) => {
   res.json({ success: true });
 });
 
-router.post("/auth/register", async (req: Request, res: Response) => {
-  if (!req.user) {
-    res.status(401).json({ error: "Unauthorized" });
-    return;
-  }
-
-  const parsed = registerSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: "Invalid request", message: parsed.error.message });
-    return;
-  }
-
-  const user = req.user;
-  const { role, referralCode, shopName, phone, fullName } = parsed.data;
-
-  const updateData: Partial<typeof usersTable.$inferInsert> = {
-    profileComplete: true,
-    updatedAt: new Date(),
-  };
-
-  if (shopName) updateData.shopName = shopName;
-  if (phone) updateData.phone = phone;
-  if (fullName) updateData.name = fullName;
-
-  if (role === "wholesale" && user.role !== "admin") {
-    updateData.role = "wholesale";
-  }
-
-  if (referralCode && !user.referredBy) {
-    const [referrer] = await db
-      .select()
-      .from(usersTable)
-      .where(eq(usersTable.referralCode, referralCode))
-      .limit(1);
-
-    if (referrer && referrer.role === "wholesale" && referrer.id !== user.id) {
-      updateData.referredBy = referrer.id;
-    }
-  }
-
-  await db.update(usersTable).set(updateData).where(eq(usersTable.id, user.id));
-
-  const [updatedUser] = await db
-    .select()
-    .from(usersTable)
-    .where(eq(usersTable.id, user.id))
-    .limit(1);
-
-  res.json(updatedUser ?? user);
+router.get("/logout", async (req: Request, res: Response) => {
+  const sid = getSessionId(req);
+  await clearSession(res, sid);
+  res.redirect("/");
 });
 
-router.patch("/auth/profile", async (req: Request, res: Response) => {
+router.put("/auth/profile", async (req: Request, res: Response) => {
   if (!req.user) {
     res.status(401).json({ error: "Unauthorized" });
     return;
   }
 
-  const user = req.user;
-  const parsed = updateProfileSchema.safeParse(req.body);
+  const schema = z.object({
+    shopName: z.string().min(1).optional(),
+    name: z.string().min(1).optional(),
+    phone: z.string().optional(),
+  });
+
+  const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: "Invalid request", message: parsed.error.message });
+    res.status(400).json({ error: "Invalid request" });
     return;
   }
-  const { name } = parsed.data;
-  const updateData: Partial<typeof usersTable.$inferInsert> = { updatedAt: new Date() };
-  if (name !== undefined) updateData.name = name;
 
-  const [updated] = await db
+  await db
     .update(usersTable)
-    .set(updateData)
-    .where(eq(usersTable.id, user.id))
-    .returning();
+    .set({ ...parsed.data, updatedAt: new Date() })
+    .where(eq(usersTable.id, req.user.id));
 
-  res.json(updated ?? user);
+  res.json({ success: true });
 });
 
 router.get("/dashboard/stats", async (req: Request, res: Response) => {
   if (!req.user) {
-    res.status(401).json({ error: "Unauthorized", message: "Not authenticated" });
+    res.status(401).json({ error: "Unauthorized" });
     return;
   }
 
   const user = req.user;
+  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 
-  try {
-    const isAdmin = user.role === "admin";
+  const [txStats] = await db
+    .select({
+      totalSpent: sum(transactionsTable.amount),
+      txCount: count(),
+    })
+    .from(transactionsTable)
+    .where(
+      and(
+        eq(transactionsTable.userId, user.id),
+        gte(transactionsTable.createdAt, thirtyDaysAgo),
+      ),
+    );
 
-    const recentTransactions = isAdmin
-      ? await db.select().from(transactionsTable).orderBy(desc(transactionsTable.createdAt)).limit(5)
-      : await db.select().from(transactionsTable).where(eq(transactionsTable.userId, user.id)).orderBy(desc(transactionsTable.createdAt)).limit(5);
-
-    const [{ txCount }] = isAdmin
-      ? await db.select({ txCount: count() }).from(transactionsTable)
-      : await db.select({ txCount: count() }).from(transactionsTable).where(eq(transactionsTable.userId, user.id));
-
-    let totalCommissions = "0";
-    let totalUsers = 0;
-
-    if (isAdmin) {
-      const [{ userCount }] = await db.select({ userCount: count() }).from(usersTable);
-      totalUsers = userCount;
-
-      const [commSum] = await db
-        .select({ total: sum(commissionsTable.amount) })
-        .from(commissionsTable);
-      totalCommissions = commSum.total ?? "0";
-    } else if (user.role === "wholesale") {
-      const [{ retailCount }] = await db
-        .select({ retailCount: count() })
-        .from(usersTable)
-        .where(eq(usersTable.referredBy, user.id));
-      totalUsers = retailCount;
-
-      const [commSum] = await db
-        .select({ total: sum(commissionsTable.amount) })
-        .from(commissionsTable)
-        .where(eq(commissionsTable.wholesaleId, user.id));
-      totalCommissions = commSum.total ?? "0";
-    }
-
-    const now = new Date();
-    const monthlyData: { month: string; amount: number }[] = [];
-
-    for (let i = 5; i >= 0; i--) {
-      const start = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const end = new Date(now.getFullYear(), now.getMonth() - i + 1, 1);
-      const label = start.toLocaleString("default", { month: "short" });
-
-      const baseConditions = [
-        gte(transactionsTable.createdAt, start),
-        sql`${transactionsTable.createdAt} < ${end}`,
-      ];
-
-      if (!isAdmin) {
-        baseConditions.push(eq(transactionsTable.userId, user.id) as ReturnType<typeof eq>);
-      }
-
-      const [{ total }] = await db
-        .select({ total: sum(transactionsTable.amount) })
-        .from(transactionsTable)
-        .where(and(...baseConditions));
-
-      monthlyData.push({ month: label, amount: parseFloat(total ?? "0") });
-    }
-
-    res.json({
-      totalBalance: user.balance,
-      totalTransactions: txCount,
-      totalCommissions,
-      totalUsers,
-      recentTransactions,
-      monthlyData,
-    });
-  } catch (err) {
-    console.error("Dashboard stats error:", err);
-    res.status(500).json({ error: "Internal server error" });
+  let commissionStats = null;
+  if (user.role === "wholesale" || user.role === "admin") {
+    const [cs] = await db
+      .select({
+        totalEarned: sum(commissionsTable.amount),
+        commissionCount: count(),
+      })
+      .from(commissionsTable)
+      .where(
+        and(
+          eq(commissionsTable.wholesalerId, user.id),
+          gte(commissionsTable.createdAt, thirtyDaysAgo),
+        ),
+      );
+    commissionStats = cs;
   }
+
+  const recentTx = await db
+    .select()
+    .from(transactionsTable)
+    .where(eq(transactionsTable.userId, user.id))
+    .orderBy(desc(transactionsTable.createdAt))
+    .limit(10);
+
+  const monthlyVolume = await db
+    .select({ month: sql<string>`to_char(${transactionsTable.createdAt}, 'YYYY-MM')`, total: sum(transactionsTable.amount) })
+    .from(transactionsTable)
+    .where(eq(transactionsTable.userId, user.id))
+    .groupBy(sql`to_char(${transactionsTable.createdAt}, 'YYYY-MM')`)
+    .orderBy(sql`to_char(${transactionsTable.createdAt}, 'YYYY-MM')`)
+    .limit(12);
+
+  res.json({
+    balance: user.balance,
+    totalSpent: txStats?.totalSpent ?? "0",
+    txCount: txStats?.txCount ?? 0,
+    commissionStats,
+    recentTransactions: recentTx,
+    monthlyVolume,
+  });
 });
 
 export default router;

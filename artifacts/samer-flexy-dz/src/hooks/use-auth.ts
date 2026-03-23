@@ -9,17 +9,15 @@ export function useAuth() {
 }
 
 export function useRequireAuth() {
-  const { user, isLoading, isAuthenticated, login } = useAuth();
+  const { user, isLoading, isAuthenticated, logout, refresh } = useAuth();
   const [, setLocation] = useLocation();
 
   useEffect(() => {
     if (isLoading) return;
     if (!isAuthenticated) {
       setLocation("/");
-    } else if (user && !user.profileComplete) {
-      setLocation("/auth/register");
     }
-  }, [isLoading, isAuthenticated, user, setLocation]);
+  }, [isLoading, isAuthenticated, setLocation]);
 
-  return { user, isLoading, isAuthenticated, login };
+  return { user, isLoading, isAuthenticated, logout, refresh };
 }

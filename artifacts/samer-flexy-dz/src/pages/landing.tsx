@@ -1,6 +1,5 @@
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { motion } from "framer-motion";
-import { useAuth } from "@/hooks/use-auth";
 import {
   Smartphone,
   Tv,
@@ -84,7 +83,7 @@ const stats = [
 ];
 
 export default function LandingPage() {
-  const { login } = useAuth();
+  const [, setLocation] = useLocation();
   const [isDark, setIsDark] = useState(false);
 
   useEffect(() => {
@@ -148,13 +147,13 @@ export default function LandingPage() {
             <Button
               variant="ghost"
               className="font-semibold"
-              onClick={login}
+              onClick={() => setLocation("/auth/login")}
             >
               تسجيل الدخول
             </Button>
             <Button
               className="font-semibold shadow-lg shadow-primary/20"
-              onClick={login}
+              onClick={() => setLocation("/auth/register")}
             >
               إنشاء حساب
               <ArrowLeft className="h-4 w-4 mr-1" />
@@ -189,7 +188,7 @@ export default function LandingPage() {
             <Button
               size="lg"
               className="text-lg px-8 h-14 shadow-xl shadow-primary/25 font-bold"
-              onClick={login}
+              onClick={() => setLocation("/auth/register")}
             >
               <Zap className="h-5 w-5 ml-2" />
               ابدأ مجاناً الآن
@@ -198,7 +197,7 @@ export default function LandingPage() {
               size="lg"
               variant="outline"
               className="text-lg px-8 h-14 font-bold"
-              onClick={login}
+              onClick={() => setLocation("/auth/login")}
             >
               تسجيل الدخول
               <ChevronRight className="h-5 w-5 mr-2" />
@@ -282,7 +281,7 @@ export default function LandingPage() {
                   </div>
                 ))}
               </div>
-              <Button size="lg" className="font-bold shadow-lg shadow-primary/20" onClick={login}>
+              <Button size="lg" className="font-bold shadow-lg shadow-primary/20" onClick={() => setLocation("/auth/register")}>
                 <Star className="h-5 w-5 ml-2" />
                 انضم كبائع جملة
               </Button>
@@ -331,7 +330,7 @@ export default function LandingPage() {
           <Button
             size="lg"
             className="text-lg px-10 h-14 font-bold shadow-xl shadow-primary/25"
-            onClick={login}
+            onClick={() => setLocation("/auth/register")}
           >
             <Zap className="h-5 w-5 ml-2" />
             ابدأ الآن مجاناً

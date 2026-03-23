@@ -1,20 +1,22 @@
 import { useState } from "react";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
-import { useRegister } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { Store, UserCircle2, Smartphone, Phone, Mail, Building2, ArrowLeft } from "lucide-react";
+import {
+  Store, UserCircle2, Smartphone, Phone, Mail, Building2,
+  ArrowLeft, Lock, Eye, EyeOff, Loader2,
+} from "lucide-react";
 import { motion } from "framer-motion";
 
 type RoleOption = "retail" | "wholesale";
 
 export default function RegisterPage() {
   const [, setLocation] = useLocation();
-  const { user } = useAuth();
+  const { refresh } = useAuth();
   const { toast } = useToast();
 
   const params = new URLSearchParams(window.location.search);
@@ -22,72 +24,86 @@ export default function RegisterPage() {
 
   const [role, setRole] = useState<RoleOption>("retail");
   const [shopName, setShopName] = useState("");
-  const [fullName, setFullName] = useState(user?.name || "");
+  const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState(user?.email || "");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [referralCode, setReferralCode] = useState(initialReferral);
+  const [isLoading, setIsLoading] = useState(false);
 
-  const { mutate: register, isPending } = useRegister({
-    mutation: {
-      onSuccess: () => {
-        toast({ title: "تم إنشاء الحساب بنجاح 🎉", description: "مرحباً بك في سامر فليكسي DZ!" });
-        setLocation("/");
-      },
-      onError: (error) => {
-        toast({
-          title: "فشل التسجيل",
-          description: (error as any)?.data?.message || "حدث خطأ ما، حاول مجدداً",
-          variant: "destructive",
-        });
-      },
-    },
-  });
-
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
     if (!shopName.trim()) {
-      toast({ title: "الرجاء إدخال اسم المحل", variant: "destructive" });
+      toast({ title: "يرجى إدخال اسم المحل", variant: "destructive" });
       return;
     }
     if (!fullName.trim()) {
-      toast({ title: "الرجاء إدخال اسمك الكامل", variant: "destructive" });
+      toast({ title: "يرجى إدخال الاسم الكامل", variant: "destructive" });
       return;
     }
-    if (!phone.trim() || phone.trim().length < 8) {
-      toast({ title: "الرجاء إدخال رقم هاتف صحيح", variant: "destructive" });
+    if (!phone.trim() || phone.trim().length < 9) {
+      toast({ title: "يرجى إدخال رقم هاتف صحيح", variant: "destructive" });
       return;
     }
-    register({
-      data: {
-        role,
-        shopName: shopName.trim(),
-        fullName: fullName.trim(),
-        phone: phone.trim(),
-        referralCode: role === "retail" ? (referralCode || null) : null,
-      },
-    });
+    if (!email.trim()) {
+      toast({ title: "يرجى إدخال البريد الإلكتروني", variant: "destructive" });
+      return;
+    }
+    if (password.length < 8) {
+      toast({ title: "كلمة المرور يجب أن تكون 8 أحرف على الأقل", variant: "destructive" });
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const res = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          shopName: shopName.trim(),
+          fullName: fullName.trim(),
+          phone: phone.trim(),
+          email: email.trim(),
+          password,
+          role,
+          referralCode: role === "retail" ? (referralCode.trim() || null) : null,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        toast({
+          title: "فشل إنشاء الحساب",
+          description: data.message || "حدث خطأ ما، حاول مجدداً",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      toast({ title: "تم إنشاء الحساب بنجاح 🎉", description: `مرحباً ${data.user?.name}! يمكنك الآن استخدام المنصة.` });
+      refresh();
+      setLocation("/");
+    } catch {
+      toast({ title: "خطأ في الاتصال", description: "تأكد من اتصالك بالإنترنت", variant: "destructive" });
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  if (user?.profileComplete) {
-    setLocation("/");
-    return null;
-  }
-
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-background relative overflow-hidden p-4">
-      {/* Background blobs */}
+    <div className="min-h-screen w-full flex items-center justify-center bg-background relative overflow-hidden p-4 py-10">
       <div className="absolute top-0 right-0 w-[600px] h-[600px] bg-primary/8 rounded-full blur-[120px] pointer-events-none" />
       <div className="absolute bottom-0 left-0 w-[400px] h-[400px] bg-blue-500/6 rounded-full blur-[100px] pointer-events-none" />
 
-      {/* Floating icons */}
       {["📱", "💳", "🏪", "⚡", "🔧"].map((icon, i) => (
         <motion.div
           key={i}
           className="absolute text-3xl opacity-10 pointer-events-none select-none"
-          style={{
-            left: `${10 + i * 20}%`,
-            top: `${15 + (i % 3) * 25}%`,
-          }}
+          style={{ left: `${10 + i * 20}%`, top: `${15 + (i % 3) * 25}%` }}
           animate={{ y: [0, -12, 0], rotate: [-5, 5, -5] }}
           transition={{ duration: 4 + i, repeat: Infinity, ease: "easeInOut", delay: i * 0.4 }}
         >
@@ -101,7 +117,6 @@ export default function RegisterPage() {
         transition={{ duration: 0.5 }}
         className="w-full max-w-xl relative z-10"
       >
-        {/* Logo Header */}
         <div className="text-center mb-6">
           <div className="inline-flex items-center gap-2 bg-card border border-border rounded-full px-4 py-2 mb-4 shadow-sm">
             <Smartphone className="h-4 w-4 text-primary" />
@@ -142,7 +157,7 @@ export default function RegisterPage() {
                 >
                   <Store className="h-7 w-7" />
                   <div className="font-bold text-sm">بائع جملة</div>
-                  <div className="text-xs text-center opacity-75 leading-tight">عمولة 2–5% على مبيعات شبكتك</div>
+                  <div className="text-xs text-center opacity-75 leading-tight">عمولة 2–5% على شبكتك</div>
                 </button>
               </div>
             </div>
@@ -192,12 +207,12 @@ export default function RegisterPage() {
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="0550 123 456"
-                className="h-11 text-left placeholder:text-right"
+                className="h-11 text-left"
                 required
               />
             </div>
 
-            {/* Email (readonly from Replit) */}
+            {/* Email */}
             <div className="space-y-2">
               <Label htmlFor="email" className="flex items-center gap-2">
                 <Mail className="h-4 w-4 text-muted-foreground" />
@@ -210,11 +225,39 @@ export default function RegisterPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="example@email.com"
-                className="h-11 text-left placeholder:text-right"
-                readOnly={!!user?.email}
+                className="h-11 text-left"
+                required
               />
-              {user?.email && (
-                <p className="text-xs text-muted-foreground">مرتبط بحساب Replit الخاص بك</p>
+            </div>
+
+            {/* Password */}
+            <div className="space-y-2">
+              <Label htmlFor="password" className="flex items-center gap-2">
+                <Lock className="h-4 w-4 text-muted-foreground" />
+                كلمة المرور
+              </Label>
+              <div className="relative">
+                <Input
+                  id="password"
+                  dir="ltr"
+                  type={showPassword ? "text" : "password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="8 أحرف على الأقل"
+                  className="h-11 text-left pr-11"
+                  autoComplete="new-password"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+              {password.length > 0 && password.length < 8 && (
+                <p className="text-xs text-destructive">كلمة المرور قصيرة جداً</p>
               )}
             </div>
 
@@ -236,31 +279,31 @@ export default function RegisterPage() {
                   value={referralCode}
                   onChange={(e) => setReferralCode(e.target.value)}
                   placeholder="أدخل كود بائع الجملة"
-                  className="h-11 text-left placeholder:text-right uppercase"
+                  className="h-11 text-left uppercase"
                 />
                 <p className="text-xs text-muted-foreground">
-                  إذا أحالك بائع جملة، أدخل كوده لربط حساباتكما وتفعيل العمولات
+                  إذا أحالك بائع جملة، أدخل كوده لتفعيل العمولات التلقائية
                 </p>
               </motion.div>
             )}
 
             {role === "wholesale" && (
-              <div className="rounded-xl bg-primary/5 border border-primary/20 p-4 text-sm text-primary">
-                <p className="font-medium mb-1">✨ مميزات بائع الجملة</p>
+              <div className="rounded-xl bg-primary/5 border border-primary/20 p-4 text-sm">
+                <p className="font-semibold text-primary mb-1">✨ مميزات بائع الجملة</p>
                 <p className="text-primary/80 text-xs">
-                  ستحصل على كود إحالة خاص بك لمشاركته مع بائعي التجزئة وكسب عمولة تلقائية على كل عملياتهم.
+                  ستحصل على كود إحالة خاص لمشاركته مع بائعي التجزئة وكسب عمولة تلقائية على كل عملياتهم.
                 </p>
               </div>
             )}
 
             <Button
               type="submit"
-              className="w-full h-12 text-base mt-2 shadow-lg shadow-primary/20 font-bold"
-              disabled={isPending}
+              className="w-full h-12 text-base font-bold shadow-lg shadow-primary/20"
+              disabled={isLoading}
             >
-              {isPending ? (
+              {isLoading ? (
                 <span className="flex items-center gap-2">
-                  <span className="animate-spin">⏳</span>
+                  <Loader2 className="h-4 w-4 animate-spin" />
                   جارٍ إنشاء الحساب...
                 </span>
               ) : (
@@ -268,6 +311,13 @@ export default function RegisterPage() {
               )}
             </Button>
           </form>
+
+          <div className="mt-6 text-center text-sm text-muted-foreground">
+            لديك حساب بالفعل؟{" "}
+            <Link href="/auth/login" className="text-primary font-semibold hover:underline">
+              تسجيل الدخول
+            </Link>
+          </div>
         </Card>
       </motion.div>
     </div>

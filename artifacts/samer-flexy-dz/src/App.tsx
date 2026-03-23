@@ -4,6 +4,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 import SmartHomePage from "@/pages/home";
+import LoginPage from "@/pages/auth/login";
 import RegisterPage from "@/pages/auth/register";
 import FlexyPage from "@/pages/flexy";
 import IptvPage from "@/pages/iptv";
@@ -24,6 +25,7 @@ function Router() {
   return (
     <Switch>
       <Route path="/" component={SmartHomePage} />
+      <Route path="/auth/login" component={LoginPage} />
       <Route path="/auth/register" component={RegisterPage} />
       <Route path="/flexy" component={FlexyPage} />
       <Route path="/iptv" component={IptvPage} />
