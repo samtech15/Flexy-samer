@@ -5,6 +5,7 @@ import { eq, desc, and } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import { z } from "zod";
 import PDFDocument from "pdfkit";
+import QRCode from "qrcode";
 import { requireAuth, type AuthenticatedRequest } from "../lib/auth";
 
 const router: IRouter = Router();
@@ -513,7 +514,15 @@ router.get("/shop/sales/:id/invoice/pdf", requireAuth, async (req: Authenticated
 
     doc.moveDown(2);
     doc.font("Helvetica").fontSize(9).fillColor("#9ca3af").text("Ce document est généré automatiquement par SAMER FLEXY DZ.", { align: "center" });
-    doc.text(`QR: ${invoiceNumber}|${sale.createdAt.toISOString()}|${sale.totalAmount}DA`, { align: "center" });
+
+    const qrDataStr = `${invoiceNumber}|${sale.createdAt.toISOString()}|${sale.totalAmount}DA`;
+    try {
+      const qrBuffer = await QRCode.toBuffer(qrDataStr, { type: "png", width: 100, margin: 1 });
+      const qrX = (595 - 100) / 2;
+      doc.image(qrBuffer, qrX, doc.y + 8, { width: 100, height: 100 });
+    } catch {
+      doc.text(`Réf: ${qrDataStr}`, { align: "center" });
+    }
 
     doc.end();
   } catch (err) {

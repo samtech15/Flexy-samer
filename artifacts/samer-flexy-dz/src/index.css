@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800&family=Noto+Sans+Arabic:wght@400;500;600;700&family=Outfit:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
 @import "tw-animate-css";
 @plugin "@tailwindcss/typography";
@@ -236,4 +236,53 @@
   .border.hover-elevate-2:not(.no-hover-interaction-elevate)::after,
   .border.active-elevate-2:not(.no-active-interaction-elevate)::after,
   .border.hover-elevate:not(.no-hover-interaction-elevate)::after { inset: -1px; }
+}
+
+/* RTL (Arabic) support */
+:root[dir="rtl"] {
+  --font-sans: 'Cairo', 'Noto Sans Arabic', 'Plus Jakarta Sans', sans-serif;
+  text-align: right;
+}
+
+:root[dir="rtl"] .sidebar {
+  left: auto;
+  right: 0;
+}
+
+:root[dir="rtl"] [class*="ml-"] {
+  margin-left: 0;
+}
+
+:root[dir="rtl"] [class*="mr-"] {
+  margin-right: 0;
+}
+
+:root[dir="rtl"] .flex {
+  flex-direction: row-reverse;
+}
+
+:root[dir="rtl"] .flex.flex-col {
+  flex-direction: column;
+}
+
+:root[dir="rtl"] .flex.flex-col-reverse {
+  flex-direction: column-reverse;
+}
+
+:root[dir="rtl"] .flex.flex-row-reverse {
+  flex-direction: row;
+}
+
+:root[dir="rtl"] input,
+:root[dir="rtl"] textarea,
+:root[dir="rtl"] select {
+  text-align: right;
+}
+
+:root[dir="rtl"] .text-left {
+  text-align: right;
+}
+
+:root[dir="rtl"] .text-right {
+  text-align: left;
 }

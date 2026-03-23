@@ -53,6 +53,7 @@ async function buildAll() {
       "unicode-properties",
       "brotli",
       "restructure",
+      "qrcode",
       "oracledb",
       "mongodb-client-encryption",
       "nodemailer",

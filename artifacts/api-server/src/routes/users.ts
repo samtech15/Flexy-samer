@@ -1,9 +1,10 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { usersTable } from "@workspace/db/schema";
+import { usersTable, walletsTable } from "@workspace/db/schema";
 import { eq } from "drizzle-orm";
+import { randomUUID } from "crypto";
 import { z } from "zod";
-import { requireAuth, requireRole, type AuthenticatedRequest } from "../lib/auth";
+import { requireAuth, requireRole, generateReferralCode, type AuthenticatedRequest } from "../lib/auth";
 
 const router: IRouter = Router();
 
@@ -12,6 +13,13 @@ const updateUserSchema = z.object({
   role: z.enum(["admin", "wholesale", "retail"]).optional(),
   commissionRate: z.string().optional(),
   isActive: z.boolean().optional(),
+});
+
+const createUserSchema = z.object({
+  name: z.string().min(1),
+  email: z.string().email(),
+  role: z.enum(["admin", "wholesale", "retail"]).optional().default("retail"),
+  commissionRate: z.string().optional().default("2"),
 });
 
 router.get("/users", requireAuth, requireRole("admin"), async (req: AuthenticatedRequest, res) => {
@@ -35,6 +43,43 @@ router.get("/users", requireAuth, requireRole("admin"), async (req: Authenticate
     });
   } catch (err) {
     req.log.error({ err }, "Failed to list users");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.post("/users", requireAuth, requireRole("admin"), async (req: AuthenticatedRequest, res) => {
+  try {
+    const parsed = createUserSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid request", message: parsed.error.message });
+      return;
+    }
+    const { name, email, role, commissionRate } = parsed.data;
+
+    const referralCode = generateReferralCode(name);
+    const id = `manual-${randomUUID().slice(0, 8)}`;
+
+    const [newUser] = await db.insert(usersTable).values({
+      id,
+      name,
+      email,
+      role,
+      balance: "0",
+      referralCode,
+      commissionRate: commissionRate ?? "2",
+      isActive: true,
+      profileComplete: true,
+    }).returning();
+
+    await db.insert(walletsTable).values({
+      id: randomUUID(),
+      userId: id,
+      balance: "0",
+    }).onConflictDoNothing();
+
+    res.status(201).json(newUser);
+  } catch (err) {
+    req.log.error({ err }, "Failed to create user");
     res.status(500).json({ error: "Internal server error" });
   }
 });
@@ -103,6 +148,28 @@ router.patch("/users/:id", requireAuth, async (req: AuthenticatedRequest, res) =
     res.json(updated);
   } catch (err) {
     req.log.error({ err }, "Failed to update user");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.delete("/users/:id", requireAuth, requireRole("admin"), async (req: AuthenticatedRequest, res) => {
+  try {
+    const requestingUser = req.user!;
+    const id = String(req.params.id);
+
+    if (requestingUser.id === id) {
+      res.status(400).json({ error: "Cannot delete your own account" });
+      return;
+    }
+
+    await db
+      .update(usersTable)
+      .set({ isActive: false, updatedAt: new Date() })
+      .where(eq(usersTable.id, id));
+
+    res.status(204).send();
+  } catch (err) {
+    req.log.error({ err }, "Failed to delete user");
     res.status(500).json({ error: "Internal server error" });
   }
 });

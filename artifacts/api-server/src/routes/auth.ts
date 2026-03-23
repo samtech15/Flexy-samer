@@ -12,6 +12,10 @@ const registerSchema = z.object({
   referralCode: z.string().nullable().optional(),
 });
 
+const updateProfileSchema = z.object({
+  name: z.string().min(1).optional(),
+});
+
 router.get("/auth/me", requireAuth, async (req: AuthenticatedRequest, res) => {
   res.json(req.user);
 });
@@ -56,6 +60,26 @@ router.post("/auth/register", requireAuth, async (req: AuthenticatedRequest, res
     .limit(1);
 
   res.json(updatedUser ?? user);
+});
+
+router.patch("/auth/profile", requireAuth, async (req: AuthenticatedRequest, res) => {
+  const user = req.user!;
+  const parsed = updateProfileSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid request", message: parsed.error.message });
+    return;
+  }
+  const { name } = parsed.data;
+  const updateData: Partial<typeof usersTable.$inferInsert> = { updatedAt: new Date() };
+  if (name !== undefined) updateData.name = name;
+
+  const [updated] = await db
+    .update(usersTable)
+    .set(updateData)
+    .where(eq(usersTable.id, user.id))
+    .returning();
+
+  res.json(updated ?? user);
 });
 
 router.get("/auth/login", (req, res) => {

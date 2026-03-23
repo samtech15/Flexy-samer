@@ -15,7 +15,8 @@ import {
   LogOut,
   Moon,
   Sun,
-  Store
+  Store,
+  Languages
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { 
@@ -39,16 +40,26 @@ export function AppSidebar() {
   const { user, logout } = useAuth();
   const { setOpenMobile } = useSidebar();
   const [isDark, setIsDark] = useState(false);
+  const [isRtl, setIsRtl] = useState(false);
 
   useEffect(() => {
     const isDarkMode = document.documentElement.classList.contains("dark");
     setIsDark(isDarkMode);
+    const dir = document.documentElement.getAttribute("dir");
+    setIsRtl(dir === "rtl");
   }, []);
 
   const toggleTheme = () => {
     const newDark = !isDark;
     setIsDark(newDark);
     document.documentElement.classList.toggle("dark", newDark);
+  };
+
+  const toggleDirection = () => {
+    const newRtl = !isRtl;
+    setIsRtl(newRtl);
+    document.documentElement.setAttribute("dir", newRtl ? "rtl" : "ltr");
+    document.documentElement.setAttribute("lang", newRtl ? "ar" : "fr");
   };
 
   const navItems = [
@@ -210,8 +221,11 @@ export function AppSidebar() {
         </div>
         
         <div className="flex gap-2 group-data-[collapsible=icon]:flex-col">
-          <Button variant="outline" size="icon" onClick={toggleTheme} className="flex-1 group-data-[collapsible=icon]:flex-none">
+          <Button variant="outline" size="icon" onClick={toggleTheme} className="flex-1 group-data-[collapsible=icon]:flex-none" title={isDark ? "Light mode" : "Dark mode"}>
             {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </Button>
+          <Button variant="outline" size="icon" onClick={toggleDirection} className="flex-1 group-data-[collapsible=icon]:flex-none" title={isRtl ? "Switch to LTR (French)" : "Switch to RTL (Arabic)"}>
+            <Languages className="h-4 w-4" />
           </Button>
           <Button variant="outline" size="icon" onClick={logout} className="flex-1 group-data-[collapsible=icon]:flex-none text-destructive hover:text-destructive">
             <LogOut className="h-4 w-4" />
