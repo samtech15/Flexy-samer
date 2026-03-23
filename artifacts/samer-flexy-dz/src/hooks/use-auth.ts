@@ -15,7 +15,7 @@ export function useRequireAuth() {
   useEffect(() => {
     if (isLoading) return;
     if (!isAuthenticated) {
-      setLocation("/auth");
+      setLocation("/");
     } else if (user && !user.profileComplete) {
       setLocation("/auth/register");
     }

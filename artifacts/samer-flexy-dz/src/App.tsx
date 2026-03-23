@@ -3,9 +3,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
-import LoginPage from "@/pages/auth/login";
+import SmartHomePage from "@/pages/home";
 import RegisterPage from "@/pages/auth/register";
-import DashboardPage from "@/pages/dashboard";
 import FlexyPage from "@/pages/flexy";
 import IptvPage from "@/pages/iptv";
 import GamesPage from "@/pages/games";
@@ -24,9 +23,8 @@ const queryClient = new QueryClient();
 function Router() {
   return (
     <Switch>
-      <Route path="/auth" component={LoginPage} />
+      <Route path="/" component={SmartHomePage} />
       <Route path="/auth/register" component={RegisterPage} />
-      <Route path="/" component={DashboardPage} />
       <Route path="/flexy" component={FlexyPage} />
       <Route path="/iptv" component={IptvPage} />
       <Route path="/games" component={GamesPage} />

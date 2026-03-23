@@ -90,7 +90,7 @@ export function AppSidebar() {
   const filteredWholesale = wholesaleItems.filter(item => item.roles.includes(user?.role as string));
 
   return (
-    <Sidebar variant="inset" collapsible="icon">
+    <Sidebar side="right" variant="inset" collapsible="icon">
       <SidebarHeader className="py-6 flex items-center justify-center">
         <img 
           src={`${import.meta.env.BASE_URL}images/logo.png`} 

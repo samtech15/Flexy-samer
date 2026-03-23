@@ -8,6 +8,8 @@ export const usersTable = pgTable("users", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
+  shopName: text("shop_name"),
+  phone: text("phone"),
   role: userRoleEnum("role").notNull().default("retail"),
   balance: numeric("balance", { precision: 12, scale: 2 }).notNull().default("0"),
   referralCode: text("referral_code").unique(),

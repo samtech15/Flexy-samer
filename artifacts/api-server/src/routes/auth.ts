@@ -22,6 +22,9 @@ const router: IRouter = Router();
 const registerSchema = z.object({
   role: z.enum(["wholesale", "retail"]).optional().default("retail"),
   referralCode: z.string().nullable().optional(),
+  shopName: z.string().min(1).optional(),
+  phone: z.string().min(8).optional(),
+  fullName: z.string().min(1).optional(),
 });
 
 const updateProfileSchema = z.object({
@@ -202,12 +205,16 @@ router.post("/auth/register", async (req: Request, res: Response) => {
   }
 
   const user = req.user;
-  const { role, referralCode } = parsed.data;
+  const { role, referralCode, shopName, phone, fullName } = parsed.data;
 
   const updateData: Partial<typeof usersTable.$inferInsert> = {
     profileComplete: true,
     updatedAt: new Date(),
   };
+
+  if (shopName) updateData.shopName = shopName;
+  if (phone) updateData.phone = phone;
+  if (fullName) updateData.name = fullName;
 
   if (role === "wholesale" && user.role !== "admin") {
     updateData.role = "wholesale";
