@@ -3,9 +3,16 @@ import { db } from "@workspace/db";
 import { usersTable, flexyRechargesTable, transactionsTable, notificationsTable, commissionsTable } from "@workspace/db/schema";
 import { eq, desc, sum, gte, and, inArray } from "drizzle-orm";
 import { randomUUID } from "crypto";
+import { z } from "zod";
 import { requireAuth, type AuthenticatedRequest, getStaticCommissionRate } from "../lib/auth";
 
 const router: IRouter = Router();
+
+const flexyRechargeSchema = z.object({
+  operator: z.enum(["mobilis", "djezzy", "ooredoo"]),
+  phoneNumber: z.string().min(9).max(15),
+  amount: z.number().positive(),
+});
 
 async function getMonthlyVolume(wholesaleId: string): Promise<number> {
   const startOfMonth = new Date();
@@ -84,22 +91,13 @@ export async function creditCommission(userId: string, amount: number, transacti
 router.post("/flexy/recharge", requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
     const user = req.user!;
-    const { operator, phoneNumber, amount } = req.body as {
-      operator: "mobilis" | "djezzy" | "ooredoo";
-      phoneNumber: string;
-      amount: number;
-    };
-
-    if (!operator || !phoneNumber || !amount || amount <= 0) {
-      res.status(400).json({ error: "Invalid request", message: "operator, phoneNumber, and amount required" });
+    const parsed = flexyRechargeSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid request", message: parsed.error.message });
       return;
     }
 
-    const validOperators = ["mobilis", "djezzy", "ooredoo"];
-    if (!validOperators.includes(operator)) {
-      res.status(400).json({ error: "Invalid operator" });
-      return;
-    }
+    const { operator, phoneNumber, amount } = parsed.data;
 
     const currentBalance = parseFloat(user.balance);
     if (currentBalance < amount) {

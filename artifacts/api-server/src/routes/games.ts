@@ -3,10 +3,30 @@ import { db } from "@workspace/db";
 import { usersTable, gameProductsTable, gamePurchasesTable, transactionsTable, notificationsTable } from "@workspace/db/schema";
 import { eq, desc } from "drizzle-orm";
 import { randomUUID, randomBytes } from "crypto";
+import { z } from "zod";
 import { requireAuth, requireRole, type AuthenticatedRequest } from "../lib/auth";
 import { creditCommission } from "./flexy";
 
 const router: IRouter = Router();
+
+const createGameProductSchema = z.object({
+  name: z.string().min(1),
+  game: z.enum(["freefire", "pubg", "steam"]),
+  price: z.number().positive(),
+  description: z.string().optional(),
+});
+
+const updateGameProductSchema = z.object({
+  name: z.string().min(1).optional(),
+  price: z.number().positive().optional(),
+  description: z.string().optional(),
+  isActive: z.boolean().optional(),
+});
+
+const gamePurchaseSchema = z.object({
+  productId: z.string().min(1),
+  playerId: z.string().optional(),
+});
 
 function generateCode(): string {
   return randomBytes(8).toString("hex").toUpperCase();
@@ -34,12 +54,12 @@ router.get("/games/products", requireAuth, async (req: AuthenticatedRequest, res
 
 router.post("/games/products", requireAuth, requireRole("admin"), async (req: AuthenticatedRequest, res) => {
   try {
-    const { name, game, price, description } = req.body as {
-      name: string;
-      game: "freefire" | "pubg" | "steam";
-      price: number;
-      description?: string;
-    };
+    const parsed = createGameProductSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid request", message: parsed.error.message });
+      return;
+    }
+    const { name, game, price, description } = parsed.data;
 
     const [product] = await db.insert(gameProductsTable).values({
       id: randomUUID(),
@@ -60,12 +80,12 @@ router.post("/games/products", requireAuth, requireRole("admin"), async (req: Au
 router.patch("/games/products/:id", requireAuth, requireRole("admin"), async (req: AuthenticatedRequest, res) => {
   try {
     const id = String(req.params.id);
-    const { name, price, description, isActive } = req.body as {
-      name?: string;
-      price?: number;
-      description?: string;
-      isActive?: boolean;
-    };
+    const parsed = updateGameProductSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid request", message: parsed.error.message });
+      return;
+    }
+    const { name, price, description, isActive } = parsed.data;
 
     const updateData: Partial<typeof gameProductsTable.$inferInsert> = {};
     if (name !== undefined) updateData.name = name;
@@ -100,7 +120,12 @@ router.delete("/games/products/:id", requireAuth, requireRole("admin"), async (r
 router.post("/games/purchase", requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
     const user = req.user!;
-    const { productId, playerId } = req.body as { productId: string; playerId?: string };
+    const parsed = gamePurchaseSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid request", message: parsed.error.message });
+      return;
+    }
+    const { productId, playerId } = parsed.data;
 
     const [product] = await db.select().from(gameProductsTable).where(eq(gameProductsTable.id, productId)).limit(1);
     if (!product || !product.isActive) {

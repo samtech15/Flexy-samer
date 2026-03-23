@@ -8,15 +8,13 @@ export function useAuth() {
     query: {
       queryKey: ["me"],
       retry: false,
-    }
+    },
   });
 
   const queryClient = useQueryClient();
   const [, setLocation] = useLocation();
 
   const logout = () => {
-    // In a real app we'd call an API endpoint to clear the cookie
-    // For Replit auth, we might just redirect or clear query cache
     queryClient.setQueryData(getGetMeQueryKey(), null);
     setLocation("/auth");
   };
@@ -26,7 +24,7 @@ export function useAuth() {
     isLoading,
     isAuthenticated: !!user,
     logout,
-    error
+    error,
   };
 }
 
@@ -35,10 +33,10 @@ export function useRequireAuth() {
   const [, setLocation] = useLocation();
 
   useEffect(() => {
-    if (!isLoading && !isAuthenticated) {
+    if (isLoading) return;
+    if (!isAuthenticated) {
       setLocation("/auth");
-    } else if (!isLoading && isAuthenticated && !user?.role) {
-      // Need to register
+    } else if (user && !user.profileComplete) {
       setLocation("/auth/register");
     }
   }, [isLoading, isAuthenticated, user, setLocation]);

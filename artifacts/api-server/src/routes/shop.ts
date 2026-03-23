@@ -1,11 +1,54 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { usersTable, repairTicketsTable, inventoryTable, salesTable, transactionsTable, notificationsTable } from "@workspace/db/schema";
+import { usersTable, repairTicketsTable, inventoryTable, salesTable, transactionsTable, notificationsTable, invoicesTable } from "@workspace/db/schema";
 import { eq, desc, and } from "drizzle-orm";
 import { randomUUID } from "crypto";
+import { z } from "zod";
 import { requireAuth, type AuthenticatedRequest } from "../lib/auth";
 
 const router: IRouter = Router();
+
+const createTicketSchema = z.object({
+  customerName: z.string().min(1),
+  customerPhone: z.string().min(1),
+  deviceModel: z.string().min(1),
+  issue: z.string().min(1),
+  estimatedCost: z.number().nonnegative().optional(),
+  notes: z.string().optional(),
+});
+
+const updateTicketSchema = z.object({
+  status: z.enum(["received", "diagnosing", "repairing", "ready", "delivered"]).optional(),
+  estimatedCost: z.number().nonnegative().optional(),
+  actualCost: z.number().nonnegative().optional(),
+  notes: z.string().optional(),
+});
+
+const createInventorySchema = z.object({
+  name: z.string().min(1),
+  category: z.enum(["phones", "accessories", "spare_parts"]).optional(),
+  quantity: z.number().int().nonnegative().optional().default(0),
+  buyPrice: z.number().nonnegative(),
+  sellPrice: z.number().nonnegative(),
+  description: z.string().optional(),
+});
+
+const updateInventorySchema = z.object({
+  name: z.string().min(1).optional(),
+  quantity: z.number().int().nonnegative().optional(),
+  buyPrice: z.number().nonnegative().optional(),
+  sellPrice: z.number().nonnegative().optional(),
+  description: z.string().optional(),
+  isActive: z.boolean().optional(),
+});
+
+const createSaleSchema = z.object({
+  inventoryId: z.string().min(1),
+  quantity: z.number().int().positive(),
+  customerName: z.string().optional(),
+  customerPhone: z.string().optional(),
+  notes: z.string().optional(),
+});
 
 router.get("/shop/repair-tickets", requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
@@ -32,14 +75,12 @@ router.get("/shop/repair-tickets", requireAuth, async (req: AuthenticatedRequest
 router.post("/shop/repair-tickets", requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
     const user = req.user!;
-    const { customerName, customerPhone, deviceModel, issue, estimatedCost, notes } = req.body as {
-      customerName: string;
-      customerPhone: string;
-      deviceModel: string;
-      issue: string;
-      estimatedCost?: number;
-      notes?: string;
-    };
+    const parsed = createTicketSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid request", message: parsed.error.message });
+      return;
+    }
+    const { customerName, customerPhone, deviceModel, issue, estimatedCost, notes } = parsed.data;
 
     const [ticket] = await db.insert(repairTicketsTable).values({
       id: randomUUID(),
@@ -87,12 +128,12 @@ router.patch("/shop/repair-tickets/:id", requireAuth, async (req: AuthenticatedR
   try {
     const user = req.user!;
     const id = String(req.params.id);
-    const { status, estimatedCost, actualCost, notes } = req.body as {
-      status?: "received" | "diagnosing" | "repairing" | "ready" | "delivered";
-      estimatedCost?: number;
-      actualCost?: number;
-      notes?: string;
-    };
+    const parsed = updateTicketSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid request", message: parsed.error.message });
+      return;
+    }
+    const { status, estimatedCost, actualCost, notes } = parsed.data;
 
     const updateData: Partial<typeof repairTicketsTable.$inferInsert> = {
       updatedAt: new Date(),
@@ -140,21 +181,19 @@ router.get("/shop/inventory", requireAuth, async (req: AuthenticatedRequest, res
 router.post("/shop/inventory", requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
     const user = req.user!;
-    const { name, category, quantity, buyPrice, sellPrice, description } = req.body as {
-      name: string;
-      category: "phones" | "accessories" | "spare_parts";
-      quantity: number;
-      buyPrice: number;
-      sellPrice: number;
-      description?: string;
-    };
+    const parsed = createInventorySchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid request", message: parsed.error.message });
+      return;
+    }
+    const { name, category, quantity, buyPrice, sellPrice, description } = parsed.data;
 
     const [item] = await db.insert(inventoryTable).values({
       id: randomUUID(),
       userId: user.id,
       name,
-      category,
-      quantity,
+      category: category ?? "accessories",
+      quantity: quantity ?? 0,
       buyPrice: buyPrice.toFixed(2),
       sellPrice: sellPrice.toFixed(2),
       description: description ?? null,
@@ -172,14 +211,12 @@ router.patch("/shop/inventory/:id", requireAuth, async (req: AuthenticatedReques
   try {
     const user = req.user!;
     const id = String(req.params.id);
-    const { name, quantity, buyPrice, sellPrice, description, isActive } = req.body as {
-      name?: string;
-      quantity?: number;
-      buyPrice?: number;
-      sellPrice?: number;
-      description?: string;
-      isActive?: boolean;
-    };
+    const parsed = updateInventorySchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid request", message: parsed.error.message });
+      return;
+    }
+    const { name, quantity, buyPrice, sellPrice, description, isActive } = parsed.data;
 
     const updateData: Partial<typeof inventoryTable.$inferInsert> = {
       updatedAt: new Date(),
@@ -242,13 +279,12 @@ router.get("/shop/sales", requireAuth, async (req: AuthenticatedRequest, res) =>
 router.post("/shop/sales", requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
     const user = req.user!;
-    const { inventoryId, quantity, customerName, customerPhone, notes } = req.body as {
-      inventoryId: string;
-      quantity: number;
-      customerName?: string;
-      customerPhone?: string;
-      notes?: string;
-    };
+    const parsed = createSaleSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid request", message: parsed.error.message });
+      return;
+    }
+    const { inventoryId, quantity, customerName, customerPhone, notes } = parsed.data;
 
     const [item] = await db
       .select()
@@ -327,8 +363,30 @@ router.get("/shop/sales/:id/invoice", requireAuth, async (req: AuthenticatedRequ
       .where(eq(usersTable.id, user.id))
       .limit(1);
 
+    const invoiceNumber = `INV-${sale.id.slice(0, 8).toUpperCase()}`;
+    const qrData = `INVOICE:${sale.id}|DATE:${sale.createdAt.toISOString()}|AMOUNT:${sale.totalAmount}DA`;
+
+    const [existingInvoice] = await db
+      .select()
+      .from(invoicesTable)
+      .where(eq(invoicesTable.saleId, sale.id))
+      .limit(1);
+
+    if (!existingInvoice) {
+      await db.insert(invoicesTable).values({
+        id: randomUUID(),
+        saleId: sale.id,
+        userId: user.id,
+        invoiceNumber,
+        customerName: sale.customerName ?? null,
+        customerPhone: sale.customerPhone ?? null,
+        totalAmount: sale.totalAmount,
+        qrData,
+      });
+    }
+
     const invoice = {
-      invoiceNumber: `INV-${sale.id.slice(0, 8).toUpperCase()}`,
+      invoiceNumber: existingInvoice?.invoiceNumber ?? invoiceNumber,
       saleId: sale.id,
       date: sale.createdAt,
       seller: {
@@ -348,7 +406,7 @@ router.get("/shop/sales/:id/invoice", requireAuth, async (req: AuthenticatedRequ
         totalAmount: sale.totalAmount,
       },
       notes: sale.notes,
-      qrData: `INVOICE:${sale.id}|DATE:${sale.createdAt.toISOString()}|AMOUNT:${sale.totalAmount}DA`,
+      qrData: existingInvoice?.qrData ?? qrData,
     };
 
     res.json(invoice);

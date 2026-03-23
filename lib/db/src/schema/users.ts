@@ -14,6 +14,7 @@ export const usersTable = pgTable("users", {
   referredBy: text("referred_by"),
   commissionRate: numeric("commission_rate", { precision: 5, scale: 2 }).notNull().default("2"),
   isActive: boolean("is_active").notNull().default(true),
+  profileComplete: boolean("profile_complete").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

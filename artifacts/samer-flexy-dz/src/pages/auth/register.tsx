@@ -44,7 +44,7 @@ export default function RegisterPage() {
     register({ data: { referralCode: referralCode || null, role } });
   };
 
-  if (user?.role) {
+  if (user?.profileComplete) {
     setLocation("/");
     return null;
   }

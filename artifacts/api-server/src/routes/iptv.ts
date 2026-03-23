@@ -3,10 +3,27 @@ import { db } from "@workspace/db";
 import { usersTable, iptvProductsTable, iptvSubscriptionsTable, transactionsTable, notificationsTable } from "@workspace/db/schema";
 import { eq, desc } from "drizzle-orm";
 import { randomUUID, randomBytes } from "crypto";
+import { z } from "zod";
 import { requireAuth, requireRole, type AuthenticatedRequest } from "../lib/auth";
 import { creditCommission } from "./flexy";
 
 const router: IRouter = Router();
+
+const createProductSchema = z.object({
+  name: z.string().min(1),
+  duration: z.enum(["1month", "3months", "12months"]),
+  price: z.number().positive(),
+});
+
+const updateProductSchema = z.object({
+  name: z.string().min(1).optional(),
+  price: z.number().positive().optional(),
+  isActive: z.boolean().optional(),
+});
+
+const purchaseSchema = z.object({
+  productId: z.string().min(1),
+});
 
 function generateCode(): string {
   return randomBytes(8).toString("hex").toUpperCase();
@@ -35,11 +52,12 @@ router.get("/iptv/products", requireAuth, async (req: AuthenticatedRequest, res)
 
 router.post("/iptv/products", requireAuth, requireRole("admin"), async (req: AuthenticatedRequest, res) => {
   try {
-    const { name, duration, price } = req.body as {
-      name: string;
-      duration: "1month" | "3months" | "12months";
-      price: number;
-    };
+    const parsed = createProductSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid request", message: parsed.error.message });
+      return;
+    }
+    const { name, duration, price } = parsed.data;
 
     const [product] = await db.insert(iptvProductsTable).values({
       id: randomUUID(),
@@ -59,11 +77,12 @@ router.post("/iptv/products", requireAuth, requireRole("admin"), async (req: Aut
 router.patch("/iptv/products/:id", requireAuth, requireRole("admin"), async (req: AuthenticatedRequest, res) => {
   try {
     const id = String(req.params.id);
-    const { name, price, isActive } = req.body as {
-      name?: string;
-      price?: number;
-      isActive?: boolean;
-    };
+    const parsed = updateProductSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid request", message: parsed.error.message });
+      return;
+    }
+    const { name, price, isActive } = parsed.data;
 
     const updateData: Partial<typeof iptvProductsTable.$inferInsert> = {};
     if (name !== undefined) updateData.name = name;
@@ -97,7 +116,12 @@ router.delete("/iptv/products/:id", requireAuth, requireRole("admin"), async (re
 router.post("/iptv/purchase", requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
     const user = req.user!;
-    const { productId } = req.body as { productId: string };
+    const parsed = purchaseSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid request", message: parsed.error.message });
+      return;
+    }
+    const { productId } = parsed.data;
 
     const [product] = await db.select().from(iptvProductsTable).where(eq(iptvProductsTable.id, productId)).limit(1);
     if (!product || !product.isActive) {

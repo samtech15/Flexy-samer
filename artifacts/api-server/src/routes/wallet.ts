@@ -3,9 +3,16 @@ import { db } from "@workspace/db";
 import { usersTable, transactionsTable, notificationsTable } from "@workspace/db/schema";
 import { eq, desc } from "drizzle-orm";
 import { randomUUID } from "crypto";
+import { z } from "zod";
 import { requireAuth, requireRole, type AuthenticatedRequest } from "../lib/auth";
 
 const router: IRouter = Router();
+
+const topupSchema = z.object({
+  userId: z.string().min(1),
+  amount: z.number().positive(),
+  description: z.string().optional(),
+});
 
 router.get("/wallet/balance", requireAuth, async (req: AuthenticatedRequest, res) => {
   res.json({
@@ -16,16 +23,13 @@ router.get("/wallet/balance", requireAuth, async (req: AuthenticatedRequest, res
 
 router.post("/wallet/topup", requireAuth, requireRole("admin"), async (req: AuthenticatedRequest, res) => {
   try {
-    const { userId, amount, description } = req.body as {
-      userId: string;
-      amount: number;
-      description?: string;
-    };
-
-    if (!userId || !amount || amount <= 0) {
-      res.status(400).json({ error: "Invalid request", message: "userId and positive amount required" });
+    const parsed = topupSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid request", message: parsed.error.message });
       return;
     }
+
+    const { userId, amount, description } = parsed.data;
 
     const [targetUser] = await db
       .select()

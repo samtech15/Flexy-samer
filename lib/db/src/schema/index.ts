@@ -6,3 +6,4 @@ export * from "./games";
 export * from "./flexy";
 export * from "./shop";
 export * from "./notifications";
+export * from "./invoices";

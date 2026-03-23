@@ -2,23 +2,37 @@ import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
 import { usersTable, transactionsTable, commissionsTable } from "@workspace/db/schema";
 import { eq, sum, count, desc, gte, and, sql } from "drizzle-orm";
+import { z } from "zod";
 import { requireAuth, requireRole, type AuthenticatedRequest } from "../lib/auth";
 
 const router: IRouter = Router();
+
+const registerSchema = z.object({
+  role: z.enum(["wholesale", "retail"]).optional().default("retail"),
+  referralCode: z.string().nullable().optional(),
+});
 
 router.get("/auth/me", requireAuth, async (req: AuthenticatedRequest, res) => {
   res.json(req.user);
 });
 
 router.post("/auth/register", requireAuth, async (req: AuthenticatedRequest, res) => {
-  const user = req.user!;
-  const { referralCode, role } = req.body as { referralCode?: string; role?: string };
+  const parsed = registerSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid request", message: parsed.error.message });
+    return;
+  }
 
-  if (role === "wholesale" && user.role === "retail") {
-    await db
-      .update(usersTable)
-      .set({ role: "wholesale", updatedAt: new Date() })
-      .where(eq(usersTable.id, user.id));
+  const user = req.user!;
+  const { role, referralCode } = parsed.data;
+
+  const updateData: Partial<typeof usersTable.$inferInsert> = {
+    profileComplete: true,
+    updatedAt: new Date(),
+  };
+
+  if (role === "wholesale" && user.role !== "admin") {
+    updateData.role = "wholesale";
   }
 
   if (referralCode && !user.referredBy) {
@@ -29,12 +43,11 @@ router.post("/auth/register", requireAuth, async (req: AuthenticatedRequest, res
       .limit(1);
 
     if (referrer && referrer.role === "wholesale" && referrer.id !== user.id) {
-      await db
-        .update(usersTable)
-        .set({ referredBy: referrer.id, updatedAt: new Date() })
-        .where(eq(usersTable.id, user.id));
+      updateData.referredBy = referrer.id;
     }
   }
+
+  await db.update(usersTable).set(updateData).where(eq(usersTable.id, user.id));
 
   const [updatedUser] = await db
     .select()
@@ -58,18 +71,15 @@ router.get("/dashboard/stats", requireAuth, async (req: AuthenticatedRequest, re
   const user = req.user!;
 
   try {
-    let txQuery = db.select().from(transactionsTable).orderBy(desc(transactionsTable.createdAt)).limit(5);
-    let txCountQuery = db.select({ txCount: count() }).from(transactionsTable);
-
     const isAdmin = user.role === "admin";
 
-    if (!isAdmin) {
-      txQuery = txQuery.where(eq(transactionsTable.userId, user.id)) as typeof txQuery;
-      txCountQuery = txCountQuery.where(eq(transactionsTable.userId, user.id)) as typeof txCountQuery;
-    }
+    const recentTransactions = isAdmin
+      ? await db.select().from(transactionsTable).orderBy(desc(transactionsTable.createdAt)).limit(5)
+      : await db.select().from(transactionsTable).where(eq(transactionsTable.userId, user.id)).orderBy(desc(transactionsTable.createdAt)).limit(5);
 
-    const recentTransactions = await txQuery;
-    const [{ txCount }] = await txCountQuery;
+    const [{ txCount }] = isAdmin
+      ? await db.select({ txCount: count() }).from(transactionsTable)
+      : await db.select({ txCount: count() }).from(transactionsTable).where(eq(transactionsTable.userId, user.id));
 
     let totalCommissions = "0";
     let totalUsers = 0;
@@ -104,19 +114,19 @@ router.get("/dashboard/stats", requireAuth, async (req: AuthenticatedRequest, re
       const end = new Date(now.getFullYear(), now.getMonth() - i + 1, 1);
       const label = start.toLocaleString("default", { month: "short" });
 
-      const conditions = [
+      const baseConditions = [
         gte(transactionsTable.createdAt, start),
         sql`${transactionsTable.createdAt} < ${end}`,
       ];
 
       if (!isAdmin) {
-        conditions.push(eq(transactionsTable.userId, user.id) as ReturnType<typeof eq>);
+        baseConditions.push(eq(transactionsTable.userId, user.id) as ReturnType<typeof eq>);
       }
 
       const [{ total }] = await db
         .select({ total: sum(transactionsTable.amount) })
         .from(transactionsTable)
-        .where(and(...conditions));
+        .where(and(...baseConditions));
 
       monthlyData.push({ month: label, amount: parseFloat(total ?? "0") });
     }

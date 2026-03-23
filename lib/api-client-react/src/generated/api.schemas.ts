@@ -37,6 +37,7 @@ export interface User {
   referredBy?: string | null;
   commissionRate: string;
   isActive: boolean;
+  profileComplete: boolean;
   createdAt: string;
 }
 

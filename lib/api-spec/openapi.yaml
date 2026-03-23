@@ -824,6 +824,8 @@ components:
           type: string
         isActive:
           type: boolean
+        profileComplete:
+          type: boolean
         createdAt:
           type: string
           format: date-time
@@ -835,6 +837,7 @@ components:
         - balance
         - commissionRate
         - isActive
+        - profileComplete
         - createdAt
 
     UserListResponse:

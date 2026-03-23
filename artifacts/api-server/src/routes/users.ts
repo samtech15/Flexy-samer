@@ -2,9 +2,17 @@ import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
 import { usersTable } from "@workspace/db/schema";
 import { eq } from "drizzle-orm";
+import { z } from "zod";
 import { requireAuth, requireRole, type AuthenticatedRequest } from "../lib/auth";
 
 const router: IRouter = Router();
+
+const updateUserSchema = z.object({
+  name: z.string().min(1).optional(),
+  role: z.enum(["admin", "wholesale", "retail"]).optional(),
+  commissionRate: z.string().optional(),
+  isActive: z.boolean().optional(),
+});
 
 router.get("/users", requireAuth, requireRole("admin"), async (req: AuthenticatedRequest, res) => {
   try {
@@ -63,17 +71,18 @@ router.patch("/users/:id", requireAuth, async (req: AuthenticatedRequest, res) =
   try {
     const user = req.user!;
     const id = String(req.params.id);
-    const { name, role, commissionRate, isActive } = req.body as {
-      name?: string;
-      role?: "admin" | "wholesale" | "retail";
-      commissionRate?: string;
-      isActive?: boolean;
-    };
 
     if (user.role !== "admin" && user.id !== id) {
       res.status(403).json({ error: "Forbidden" });
       return;
     }
+
+    const parsed = updateUserSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid request", message: parsed.error.message });
+      return;
+    }
+    const { name, role, commissionRate, isActive } = parsed.data;
 
     const updateData: Partial<typeof usersTable.$inferInsert> = {
       updatedAt: new Date(),

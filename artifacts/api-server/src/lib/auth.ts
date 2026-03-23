@@ -49,6 +49,7 @@ export async function getOrCreateUser(replitUser: {
       referralCode,
       commissionRate: "2",
       isActive: true,
+      profileComplete: false,
     })
     .returning();
 
