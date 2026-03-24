@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -8,9 +8,10 @@ import { useFlexyRecharge, useGetFlexyHistory, FlexyRechargeRequestOperator } fr
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { arDZ } from "date-fns/locale";
-import { Smartphone, CheckCircle2, XCircle, Clock, CreditCard, Copy, Check, ShoppingBag } from "lucide-react";
+import { Smartphone, CheckCircle2, XCircle, Clock, CreditCard, Copy, Check, ShoppingBag, Download, Printer } from "lucide-react";
 import { useQueryClient, useQuery, useMutation } from "@tanstack/react-query";
-import { getGetWalletBalanceQueryKey } from "@workspace/api-client-react";
+import { getGetWalletBalanceQueryKey, getGetDashboardStatsQueryKey } from "@workspace/api-client-react";
+import { QRCodeSVG } from "qrcode.react";
 
 const OPERATORS = [
   { id: "mobilis", name: "موبيليس", color: "bg-emerald-500", activeClasses: "border-emerald-500 bg-emerald-500/10", prefix: ["06"] },
@@ -81,15 +82,20 @@ function usePurchaseCard() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: getGetWalletBalanceQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getGetDashboardStatsQueryKey() });
       queryClient.invalidateQueries({ queryKey: ["flexy-cards-availability"] });
       queryClient.invalidateQueries({ queryKey: ["flexy-card-purchases"] });
     },
   });
 }
 
-function CardCodeModal({ code, operator, denomination, onClose }: { code: string; operator: string; denomination: number; onClose: () => void }) {
+function CardReceiptModal({ code, operator, denomination, purchaseDate, onClose }: {
+  code: string; operator: string; denomination: number; purchaseDate?: string; onClose: () => void;
+}) {
   const [copied, setCopied] = useState(false);
+  const receiptRef = useRef<HTMLDivElement>(null);
   const opInfo = CARD_OPERATORS.find((o) => o.id === operator);
+  const dateStr = purchaseDate ? format(new Date(purchaseDate), "d MMM yyyy  HH:mm", { locale: arDZ }) : format(new Date(), "d MMM yyyy  HH:mm", { locale: arDZ });
 
   const handleCopy = () => {
     navigator.clipboard.writeText(code).then(() => {
@@ -98,31 +104,99 @@ function CardCodeModal({ code, operator, denomination, onClose }: { code: string
     });
   };
 
+  const handlePrint = () => {
+    const printContent = receiptRef.current?.innerHTML;
+    if (!printContent) return;
+    const win = window.open("", "_blank", "width=400,height=600");
+    if (!win) return;
+    win.document.write(`
+      <html><head><title>إيصال بطاقة تعبئة</title>
+      <style>
+        body { font-family: Arial, sans-serif; direction: rtl; text-align: center; padding: 20px; background: #fff; color: #000; }
+        .receipt { max-width: 320px; margin: auto; border: 2px dashed #ccc; border-radius: 12px; padding: 20px; }
+        .code { font-family: monospace; font-size: 24px; font-weight: bold; letter-spacing: 4px; color: #1a1a1a; padding: 12px; background: #f5f5f5; border-radius: 8px; }
+        .label { font-size: 12px; color: #666; margin: 4px 0; }
+        .title { font-size: 18px; font-weight: bold; margin: 8px 0; }
+        canvas, img { display: block; margin: 12px auto; }
+      </style></head><body>
+      ${printContent}
+      </body></html>
+    `);
+    win.document.close();
+    win.focus();
+    setTimeout(() => { win.print(); win.close(); }, 500);
+  };
+
+  const handleDownloadPDF = async () => {
+    if (!receiptRef.current) return;
+    try {
+      const { default: html2canvas } = await import("html2canvas");
+      const { default: jsPDF } = await import("jspdf");
+      const canvas = await html2canvas(receiptRef.current, { scale: 2, backgroundColor: "#ffffff", useCORS: true });
+      const imgData = canvas.toDataURL("image/png");
+      const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: [80, 130] });
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+      pdf.addImage(imgData, "PNG", 0, 0, pdfWidth, pdfHeight);
+      pdf.save(`بطاقة-${operator}-${denomination}DA-${code.slice(0, 8)}.pdf`);
+    } catch {
+      window.print();
+    }
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-      <Card className="w-full max-w-sm p-6 shadow-2xl border-primary/20 space-y-5 text-center">
-        <div className="flex flex-col items-center gap-2">
-          <div className={`w-12 h-12 rounded-full ${opInfo?.color || "bg-gray-500"} flex items-center justify-center`}>
-            <CreditCard className="w-6 h-6 text-white" />
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="w-full max-w-xs">
+        <div ref={receiptRef} className="receipt-card bg-white dark:bg-gray-900 rounded-2xl border-2 border-dashed border-gray-300 dark:border-gray-600 p-5 space-y-4 text-center shadow-2xl">
+          <div className="flex flex-col items-center gap-1 pt-1">
+            <div className={`w-10 h-10 rounded-full ${opInfo?.color || "bg-gray-500"} flex items-center justify-center`}>
+              <CreditCard className="w-5 h-5 text-white" />
+            </div>
+            <p className="font-bold text-lg text-gray-900 dark:text-gray-100">إيصال بطاقة تعبئة</p>
+            <p className="text-sm text-gray-500">SAMER FLEXY DZ</p>
           </div>
-          <h2 className="text-xl font-bold">كود البطاقة</h2>
-          <p className="text-sm text-muted-foreground">{opInfo?.name || operator} — {denomination} DA</p>
+
+          <div className="border-t border-dashed border-gray-300 dark:border-gray-600 pt-3 space-y-1">
+            <p className="text-xs text-gray-500">المتعامل</p>
+            <p className="font-bold text-gray-900 dark:text-gray-100">{opInfo?.name || operator}</p>
+          </div>
+
+          <div className="space-y-1">
+            <p className="text-xs text-gray-500">الفئة السعرية</p>
+            <p className="font-mono font-bold text-xl text-gray-900 dark:text-gray-100">{denomination} <span className="text-sm font-normal">DA</span></p>
+          </div>
+
+          <div className="bg-gray-100 dark:bg-gray-800 rounded-xl p-3 space-y-1">
+            <p className="text-xs text-gray-500">كود البطاقة</p>
+            <p className="font-mono font-bold text-2xl tracking-widest text-gray-900 dark:text-gray-100" dir="ltr">{code}</p>
+          </div>
+
+          <div className="flex justify-center py-1">
+            <QRCodeSVG value={code} size={100} level="M" includeMargin bgColor="#ffffff" fgColor="#1a1a1a" />
+          </div>
+
+          <div className="border-t border-dashed border-gray-300 dark:border-gray-600 pt-2 space-y-0.5">
+            <p className="text-xs text-gray-400">{dateStr}</p>
+            <p className="text-[10px] text-gray-400">SAMER FLEXY DZ — بطاقة رقمية</p>
+          </div>
         </div>
 
-        <div className="bg-muted rounded-xl p-4 border border-border">
-          <p className="font-mono text-2xl font-bold tracking-widest text-primary" dir="ltr">{code}</p>
+        <div className="mt-3 space-y-2">
+          <div className="grid grid-cols-3 gap-2">
+            <Button size="sm" variant={copied ? "default" : "outline"} onClick={handleCopy} className="gap-1 text-xs">
+              {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+              {copied ? "تم!" : "نسخ"}
+            </Button>
+            <Button size="sm" variant="outline" onClick={handlePrint} className="gap-1 text-xs">
+              <Printer className="w-3 h-3" /> طباعة
+            </Button>
+            <Button size="sm" variant="outline" onClick={handleDownloadPDF} className="gap-1 text-xs">
+              <Download className="w-3 h-3" /> PDF
+            </Button>
+          </div>
+          <Button variant="ghost" onClick={onClose} className="w-full text-sm">إغلاق</Button>
         </div>
-
-        <div className="flex flex-col gap-2">
-          <Button onClick={handleCopy} variant={copied ? "default" : "outline"} className="w-full gap-2">
-            {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-            {copied ? "تم النسخ!" : "نسخ الكود"}
-          </Button>
-          <Button variant="ghost" onClick={onClose} className="w-full">إغلاق</Button>
-        </div>
-
-        <p className="text-xs text-muted-foreground">احتفظ بهذا الكود في مكان آمن. يمكنك الاطلاع عليه لاحقاً من قائمة "بطاقاتي".</p>
-      </Card>
+      </div>
     </div>
   );
 }
@@ -216,7 +290,7 @@ export default function FlexyPage() {
   return (
     <AppLayout>
       {purchasedCode && (
-        <CardCodeModal
+        <CardReceiptModal
           code={purchasedCode.code}
           operator={purchasedCode.operator}
           denomination={purchasedCode.denomination}
@@ -225,28 +299,13 @@ export default function FlexyPage() {
       )}
 
       {showPurchased && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <Card className="w-full max-w-sm p-6 shadow-2xl border-primary/20 space-y-5 text-center">
-            <h2 className="text-xl font-bold">كود البطاقة</h2>
-            <p className="text-sm text-muted-foreground">
-              {CARD_OPERATORS.find((o) => o.id === showPurchased.operator)?.name || showPurchased.operator} — {showPurchased.denomination} DA
-            </p>
-            <div className="bg-muted rounded-xl p-4 border border-border">
-              <p className="font-mono text-2xl font-bold tracking-widest text-primary" dir="ltr">{showPurchased.code}</p>
-            </div>
-            <Button
-              onClick={() => {
-                navigator.clipboard.writeText(showPurchased.code);
-                toast({ title: "تم نسخ الكود" });
-              }}
-              variant="outline"
-              className="w-full gap-2"
-            >
-              <Copy className="w-4 h-4" /> نسخ الكود
-            </Button>
-            <Button variant="ghost" onClick={() => setShowPurchased(null)} className="w-full">إغلاق</Button>
-          </Card>
-        </div>
+        <CardReceiptModal
+          code={showPurchased.code}
+          operator={showPurchased.operator}
+          denomination={Number(showPurchased.denomination)}
+          purchaseDate={showPurchased.createdAt}
+          onClose={() => setShowPurchased(null)}
+        />
       )}
 
       <div className="max-w-5xl mx-auto">

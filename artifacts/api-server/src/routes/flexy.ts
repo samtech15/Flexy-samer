@@ -200,21 +200,29 @@ router.get("/flexy/cards/availability", requireAuth, async (req: AuthenticatedRe
 
 router.post("/flexy/cards/purchase", requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
-    const user = req.user!;
-    const { operator, denomination } = req.body as { operator: string; denomination: number };
+    const userId = req.user!.id;
+    const denomRaw = req.body?.denomination;
+    const denomination = typeof denomRaw === "string" ? parseFloat(denomRaw) : Number(denomRaw);
+    const operator = req.body?.operator as string;
 
-    if (!VALID_OPERATORS.includes(operator)) {
+    if (!operator || !VALID_OPERATORS.includes(operator)) {
       res.status(400).json({ error: "Invalid operator", message: "المتعامل غير صحيح" });
       return;
     }
-    if (!VALID_DENOMINATIONS.includes(denomination)) {
+    if (!denomination || !VALID_DENOMINATIONS.includes(denomination)) {
       res.status(400).json({ error: "Invalid denomination", message: "الفئة غير صحيحة" });
       return;
     }
 
-    const currentBalance = parseFloat(user.balance);
+    const [freshUser] = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+    if (!freshUser) {
+      res.status(404).json({ error: "User not found" });
+      return;
+    }
+
+    const currentBalance = parseFloat(freshUser.balance);
     if (currentBalance < denomination) {
-      res.status(400).json({ error: "Insufficient balance", message: `رصيد غير كافٍ. رصيدك: ${currentBalance.toFixed(2)} DA، المطلوب: ${denomination} DA` });
+      res.status(400).json({ error: "Insufficient balance", message: `رصيد غير كافٍ. رصيدك الحالي: ${currentBalance.toFixed(2)} DA، وتحتاج: ${denomination} DA` });
       return;
     }
 
@@ -236,19 +244,19 @@ router.post("/flexy/cards/purchase", requireAuth, async (req: AuthenticatedReque
     }
 
     const newBalance = currentBalance - denomination;
-    await db.update(usersTable).set({ balance: newBalance.toFixed(2), updatedAt: new Date() }).where(eq(usersTable.id, user.id));
-    await syncWalletBalance(user.id, newBalance.toFixed(2));
+    await db.update(usersTable).set({ balance: newBalance.toFixed(2), updatedAt: new Date() }).where(eq(usersTable.id, userId));
+    await syncWalletBalance(userId, newBalance.toFixed(2));
 
     await db.update(flexyCardInventoryTable).set({
       isUsed: true,
-      usedBy: user.id,
+      usedBy: userId,
       usedAt: new Date(),
     }).where(eq(flexyCardInventoryTable.id, availableCard.id));
 
     const purchaseId = randomUUID();
     const [purchase] = await db.insert(flexyCardPurchasesTable).values({
       id: purchaseId,
-      userId: user.id,
+      userId,
       cardId: availableCard.id,
       operator,
       denomination: String(denomination),
@@ -259,7 +267,7 @@ router.post("/flexy/cards/purchase", requireAuth, async (req: AuthenticatedReque
     const txId = randomUUID();
     await db.insert(transactionsTable).values({
       id: txId,
-      userId: user.id,
+      userId,
       type: "flexy_card_purchase",
       amount: (-denomination).toFixed(2),
       status: "completed",
@@ -268,7 +276,7 @@ router.post("/flexy/cards/purchase", requireAuth, async (req: AuthenticatedReque
 
     await db.insert(notificationsTable).values({
       id: randomUUID(),
-      userId: user.id,
+      userId,
       type: "transaction",
       title: "تم شراء البطاقة",
       message: `تم شراء بطاقة ${operator} بقيمة ${denomination} DA بنجاح`,
@@ -278,7 +286,7 @@ router.post("/flexy/cards/purchase", requireAuth, async (req: AuthenticatedReque
     if (newBalance < 1000) {
       await db.insert(notificationsTable).values({
         id: randomUUID(),
-        userId: user.id,
+        userId,
         type: "low_balance",
         title: "Solde faible",
         message: `Votre solde est faible: ${newBalance.toFixed(2)} DA`,

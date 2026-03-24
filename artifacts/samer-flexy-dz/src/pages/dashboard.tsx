@@ -21,10 +21,13 @@ const MONTH_NAMES = ["يناير", "فبراير", "مارس", "أبريل", "م
 const TX_TYPES: Record<string, string> = {
   wallet_topup: "شحن المحفظة",
   flexy_recharge: "شحن فليكسي",
+  flexy_card_purchase: "بطاقة تعبئة",
   iptv_purchase: "اشتراك IPTV",
   game_topup: "شحن لعبة",
   shop_sale: "بيع متجر",
   commission_credit: "عمولة",
+  transfer_in: "تحويل وارد",
+  transfer_out: "تحويل صادر",
 };
 
 export default function DashboardPage() {
@@ -45,13 +48,14 @@ export default function DashboardPage() {
   ];
 
   const statCards = [
-    { title: "الرصيد الكلي", value: `${stats?.totalBalance || "0.00"} DA`, icon: Wallet, color: "text-emerald-500", bg: "bg-emerald-500/10" },
-    { title: "المعاملات", value: stats?.totalTransactions || 0, icon: Activity, color: "text-blue-500", bg: "bg-blue-500/10" },
-    ...(user?.role === "admin" || user?.role === "wholesale" 
-      ? [{ title: "العمولات", value: `${stats?.totalCommissions || "0.00"} DA`, icon: ArrowUpRight, color: "text-purple-500", bg: "bg-purple-500/10" }] 
+    { title: "الرصيد الكلي", value: `${parseFloat(stats?.totalBalance ?? "0").toFixed(2)} DA`, icon: Wallet, color: "text-emerald-500", bg: "bg-emerald-500/10" },
+    { title: "معاملات اليوم", value: stats?.todayTransactions ?? 0, icon: Activity, color: "text-blue-500", bg: "bg-blue-500/10" },
+    { title: "مبيعات اليوم", value: `${parseFloat(stats?.todaySpent ?? "0").toFixed(2)} DA`, icon: CreditCard, color: "text-sky-500", bg: "bg-sky-500/10" },
+    ...(user?.role === "admin" || user?.role === "wholesale"
+      ? [{ title: "ربح اليوم", value: `${parseFloat(stats?.todayCommissions ?? "0").toFixed(2)} DA`, icon: ArrowUpRight, color: "text-purple-500", bg: "bg-purple-500/10" }]
       : []),
-    ...(user?.role === "admin" 
-      ? [{ title: "إجمالي المستخدمين", value: stats?.totalUsers || 0, icon: Users, color: "text-orange-500", bg: "bg-orange-500/10" }] 
+    ...(user?.role === "admin"
+      ? [{ title: "إجمالي المستخدمين", value: stats?.totalUsers || 0, icon: Users, color: "text-orange-500", bg: "bg-orange-500/10" }]
       : [])
   ];
 

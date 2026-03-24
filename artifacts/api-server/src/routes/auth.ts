@@ -333,6 +333,8 @@ router.get("/dashboard/stats", async (req: Request, res: Response) => {
 
   const user = req.user;
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
 
   const [txStats] = await db
     .select({
@@ -380,16 +382,35 @@ router.get("/dashboard/stats", async (req: Request, res: Response) => {
     .limit(12);
 
   const monthlyData = monthlyVolume.map((m) => {
-    const [year, monthNum] = m.month.split("-");
+    const [, monthNum] = m.month.split("-");
     const monthNames = ["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
-    return { month: monthNames[parseInt(monthNum) - 1] ?? m.month, amount: parseFloat(m.total ?? "0") };
+    return { month: monthNames[parseInt(monthNum) - 1] ?? m.month, amount: Math.abs(parseFloat(m.total ?? "0")) };
   });
 
+  const [todayTx] = await db
+    .select({ todayCount: count(), todaySpent: sum(transactionsTable.amount) })
+    .from(transactionsTable)
+    .where(and(eq(transactionsTable.userId, user.id), gte(transactionsTable.createdAt, todayStart)));
+
+  let todayCommissions = "0";
+  if (user.role === "wholesale" || user.role === "admin") {
+    const [tc] = await db
+      .select({ earned: sum(commissionsTable.amount) })
+      .from(commissionsTable)
+      .where(and(eq(commissionsTable.wholesaleId, user.id), gte(commissionsTable.createdAt, todayStart)));
+    todayCommissions = tc?.earned ?? "0";
+  }
+
+  const [freshUser] = await db.select({ balance: usersTable.balance }).from(usersTable).where(eq(usersTable.id, user.id)).limit(1);
+
   res.json({
-    totalBalance: user.balance,
+    totalBalance: freshUser?.balance ?? user.balance,
     totalTransactions: txStats?.txCount ?? 0,
     totalCommissions: commissionStats?.totalEarned ?? "0",
     totalSpent: txStats?.totalSpent ?? "0",
+    todayTransactions: todayTx?.todayCount ?? 0,
+    todaySpent: Math.abs(parseFloat(todayTx?.todaySpent ?? "0")).toFixed(2),
+    todayCommissions,
     recentTransactions: recentTx,
     monthlyData,
   });
