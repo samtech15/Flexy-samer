@@ -15,7 +15,7 @@ const flexyRechargeSchema = z.object({
 });
 
 const VALID_OPERATORS = ["mobilis", "djezzy", "ooredoo", "idoom"];
-const VALID_DENOMINATIONS = [500, 1000, 2000];
+const VALID_DENOMINATIONS = [100, 500, 1000, 2000];
 
 async function getMonthlyVolume(wholesaleId: string): Promise<number> {
   const startOfMonth = new Date();
