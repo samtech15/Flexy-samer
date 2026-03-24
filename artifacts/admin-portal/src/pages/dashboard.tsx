@@ -700,6 +700,7 @@ export default function DashboardPage() {
                     onChange={(e) => setCardForm((p) => ({ ...p, denomination: e.target.value }))}
                     className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
                   >
+                    <option value="100">100 DA</option>
                     <option value="500">500 DA</option>
                     <option value="1000">1000 DA</option>
                     <option value="2000">2000 DA</option>
@@ -751,6 +752,7 @@ export default function DashboardPage() {
                     className="h-8 rounded-md border border-input bg-background px-2 text-xs focus:outline-none"
                   >
                     <option value="">كل الفئات</option>
+                    <option value="100">100 DA</option>
                     <option value="500">500 DA</option>
                     <option value="1000">1000 DA</option>
                     <option value="2000">2000 DA</option>

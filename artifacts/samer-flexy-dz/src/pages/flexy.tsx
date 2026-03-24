@@ -8,7 +8,7 @@ import { useFlexyRecharge, useGetFlexyHistory, FlexyRechargeRequestOperator } fr
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { arDZ } from "date-fns/locale";
-import { Smartphone, CheckCircle2, XCircle, Clock, CreditCard, Copy, Check, Tag, ShoppingBag } from "lucide-react";
+import { Smartphone, CheckCircle2, XCircle, Clock, CreditCard, Copy, Check, ShoppingBag } from "lucide-react";
 import { useQueryClient, useQuery, useMutation } from "@tanstack/react-query";
 import { getGetWalletBalanceQueryKey } from "@workspace/api-client-react";
 
@@ -25,21 +25,8 @@ const CARD_OPERATORS = [
   { id: "idoom", name: "إيدوم", color: "bg-blue-500", activeClasses: "border-blue-500 bg-blue-500/10" },
 ];
 
-const DENOMINATIONS = [
-  {
-    value: 500,
-    image: "/card-500.png",
-    fallbackImage: null,
-  },
-  {
-    value: 1000,
-    image: "https://khamsat.hsoubcdn.com/images/services/57803/63d6d111467f59902fdb528e80e48bd2.jpg",
-  },
-  {
-    value: 2000,
-    image: "https://i.colnect.net/f/4852/746/Idoom-ADSL.jpg",
-  },
-];
+const MOBILE_DENOMINATIONS = [100, 500, 1000, 2000];
+const IDOOM_DENOMINATIONS = [500, 1000, 2000];
 
 interface CardGroup {
   operator: string;
@@ -439,47 +426,38 @@ export default function FlexyPage() {
                   <span className="w-6 h-6 rounded-full bg-primary text-primary-foreground text-xs flex items-center justify-center font-bold">2</span>
                   اختر الفئة السعرية
                 </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  {DENOMINATIONS.map((denom) => {
-                    const available = getAvailableCount(cardOperator, denom.value);
-                    const isSelected = cardDenomination === denom.value;
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {(cardOperator === "idoom" ? IDOOM_DENOMINATIONS : MOBILE_DENOMINATIONS).map((value) => {
+                    const available = getAvailableCount(cardOperator, value);
+                    const isSelected = cardDenomination === value;
+                    const opInfo = CARD_OPERATORS.find((o) => o.id === cardOperator);
                     return (
                       <button
-                        key={denom.value}
-                        onClick={() => available > 0 && setCardDenomination(denom.value)}
+                        key={value}
+                        onClick={() => available > 0 && setCardDenomination(value)}
                         disabled={available === 0}
-                        className={`relative rounded-xl border-2 overflow-hidden transition-all flex flex-col ${
-                          isSelected ? "border-primary shadow-lg scale-[1.02]" : available === 0 ? "border-border opacity-60 cursor-not-allowed" : "border-border hover:border-primary/50"
+                        className={`relative rounded-xl border-2 p-4 transition-all flex flex-col items-center gap-3 ${
+                          isSelected
+                            ? `${opInfo?.activeClasses || "border-primary bg-primary/10"} shadow-lg scale-[1.02]`
+                            : available === 0
+                            ? "border-border opacity-50 cursor-not-allowed"
+                            : "border-border hover:border-primary/50 bg-card"
                         }`}
                       >
-                        <div className="h-36 bg-muted overflow-hidden">
-                          <img
-                            src={denom.image}
-                            alt={`${denom.value} DA`}
-                            className="w-full h-full object-cover"
-                            onError={(e) => {
-                              (e.target as HTMLImageElement).style.display = "none";
-                            }}
-                          />
+                        <div className="text-center">
+                          <span className="font-mono font-bold text-2xl text-foreground">{value}</span>
+                          <span className="text-sm font-semibold text-muted-foreground ms-1">DA</span>
                         </div>
-                        <div className="p-3 text-right bg-card">
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-1.5">
-                              <div className={`w-1.5 h-1.5 rounded-full ${available > 0 ? "bg-emerald-500" : "bg-red-500"}`} />
-                              <span className={`text-xs font-medium ${available > 0 ? "text-emerald-600" : "text-red-500"}`}>
-                                {available > 0 ? `${available} متاح` : "غير متاح"}
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-1">
-                              <Tag className="w-3.5 h-3.5 text-primary" />
-                              <span className="font-bold font-mono text-primary">{denom.value} DA</span>
-                            </div>
-                          </div>
+                        <div className="flex items-center gap-1.5">
+                          <div className={`w-1.5 h-1.5 rounded-full ${available > 0 ? "bg-emerald-500" : "bg-red-500"}`} />
+                          <span className={`text-xs font-medium ${available > 0 ? "text-emerald-600" : "text-red-500"}`}>
+                            {available > 0 ? `${available} متاح` : "غير متاح"}
+                          </span>
                         </div>
                         {isSelected && (
-                          <div className="absolute top-2 right-2">
-                            <div className="w-6 h-6 rounded-full bg-primary flex items-center justify-center">
-                              <Check className="w-3.5 h-3.5 text-white" />
+                          <div className="absolute top-2 left-2">
+                            <div className="w-5 h-5 rounded-full bg-primary flex items-center justify-center">
+                              <Check className="w-3 h-3 text-white" />
                             </div>
                           </div>
                         )}
