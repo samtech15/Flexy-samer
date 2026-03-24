@@ -1,10 +1,10 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { usersTable, flexyRechargesTable, transactionsTable, notificationsTable, commissionsTable } from "@workspace/db/schema";
-import { eq, desc, sum, gte, and, sql } from "drizzle-orm";
+import { usersTable, flexyRechargesTable, transactionsTable, notificationsTable, commissionsTable, flexyCardInventoryTable, flexyCardPurchasesTable } from "@workspace/db/schema";
+import { eq, desc, sum, gte, and, sql, count, isNull } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import { z } from "zod";
-import { requireAuth, type AuthenticatedRequest, getStaticCommissionRate, syncWalletBalance } from "../lib/auth";
+import { requireAuth, requireRole, type AuthenticatedRequest, getStaticCommissionRate, syncWalletBalance } from "../lib/auth";
 
 const router: IRouter = Router();
 
@@ -14,7 +14,8 @@ const flexyRechargeSchema = z.object({
   amount: z.number().positive(),
 });
 
-const QUALIFYING_TRANSACTION_TYPES = ["flexy_recharge", "iptv_subscription", "game_topup", "shop_sale"];
+const VALID_OPERATORS = ["mobilis", "djezzy", "ooredoo", "idoom"];
+const VALID_DENOMINATIONS = [500, 1000, 2000];
 
 async function getMonthlyVolume(wholesaleId: string): Promise<number> {
   const startOfMonth = new Date();
@@ -170,6 +171,233 @@ router.get("/flexy/history", requireAuth, async (req: AuthenticatedRequest, res)
     res.json({ recharges });
   } catch (err) {
     req.log.error({ err }, "Failed to get flexy history");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.get("/flexy/cards/availability", requireAuth, async (req: AuthenticatedRequest, res) => {
+  try {
+    const rows = await db.execute(
+      sql`SELECT operator, denomination::numeric::integer as denomination, COUNT(*) FILTER (WHERE is_used = false) as available_count
+          FROM flexy_card_inventory
+          GROUP BY operator, denomination
+          ORDER BY operator, denomination`
+    );
+
+    const groups: Array<{ operator: string; denomination: number; availableCount: number }> = 
+      (rows.rows as Array<{ operator: string; denomination: number; available_count: string }>).map((r) => ({
+        operator: r.operator,
+        denomination: Number(r.denomination),
+        availableCount: parseInt(String(r.available_count ?? "0")),
+      }));
+
+    res.json({ groups });
+  } catch (err) {
+    req.log.error({ err }, "Failed to get card availability");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.post("/flexy/cards/purchase", requireAuth, async (req: AuthenticatedRequest, res) => {
+  try {
+    const user = req.user!;
+    const { operator, denomination } = req.body as { operator: string; denomination: number };
+
+    if (!VALID_OPERATORS.includes(operator)) {
+      res.status(400).json({ error: "Invalid operator", message: "المتعامل غير صحيح" });
+      return;
+    }
+    if (!VALID_DENOMINATIONS.includes(denomination)) {
+      res.status(400).json({ error: "Invalid denomination", message: "الفئة غير صحيحة" });
+      return;
+    }
+
+    const currentBalance = parseFloat(user.balance);
+    if (currentBalance < denomination) {
+      res.status(400).json({ error: "Insufficient balance", message: `رصيد غير كافٍ. رصيدك: ${currentBalance.toFixed(2)} DA، المطلوب: ${denomination} DA` });
+      return;
+    }
+
+    const [availableCard] = await db
+      .select()
+      .from(flexyCardInventoryTable)
+      .where(
+        and(
+          eq(flexyCardInventoryTable.operator, operator),
+          eq(flexyCardInventoryTable.denomination, String(denomination)),
+          eq(flexyCardInventoryTable.isUsed, false)
+        )
+      )
+      .limit(1);
+
+    if (!availableCard) {
+      res.status(404).json({ error: "No cards available", message: "لا توجد بطاقات متاحة لهذه الفئة حالياً. يرجى المحاولة لاحقاً." });
+      return;
+    }
+
+    const newBalance = currentBalance - denomination;
+    await db.update(usersTable).set({ balance: newBalance.toFixed(2), updatedAt: new Date() }).where(eq(usersTable.id, user.id));
+    await syncWalletBalance(user.id, newBalance.toFixed(2));
+
+    await db.update(flexyCardInventoryTable).set({
+      isUsed: true,
+      usedBy: user.id,
+      usedAt: new Date(),
+    }).where(eq(flexyCardInventoryTable.id, availableCard.id));
+
+    const purchaseId = randomUUID();
+    const [purchase] = await db.insert(flexyCardPurchasesTable).values({
+      id: purchaseId,
+      userId: user.id,
+      cardId: availableCard.id,
+      operator,
+      denomination: String(denomination),
+      code: availableCard.code,
+      amountPaid: String(denomination),
+    }).returning();
+
+    const txId = randomUUID();
+    await db.insert(transactionsTable).values({
+      id: txId,
+      userId: user.id,
+      type: "flexy_card_purchase",
+      amount: (-denomination).toFixed(2),
+      status: "completed",
+      description: `بطاقة ${operator} ${denomination} DA`,
+    });
+
+    await db.insert(notificationsTable).values({
+      id: randomUUID(),
+      userId: user.id,
+      type: "transaction",
+      title: "تم شراء البطاقة",
+      message: `تم شراء بطاقة ${operator} بقيمة ${denomination} DA بنجاح`,
+      isRead: false,
+    });
+
+    if (newBalance < 1000) {
+      await db.insert(notificationsTable).values({
+        id: randomUUID(),
+        userId: user.id,
+        type: "low_balance",
+        title: "Solde faible",
+        message: `Votre solde est faible: ${newBalance.toFixed(2)} DA`,
+        isRead: false,
+      });
+    }
+
+    await creditCommission(user.id, denomination, txId);
+
+    res.json({
+      purchase,
+      code: availableCard.code,
+      newBalance: newBalance.toFixed(2),
+    });
+  } catch (err) {
+    req.log.error({ err }, "Failed to purchase flexy card");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.get("/flexy/cards/my-purchases", requireAuth, async (req: AuthenticatedRequest, res) => {
+  try {
+    const purchases = await db
+      .select()
+      .from(flexyCardPurchasesTable)
+      .where(eq(flexyCardPurchasesTable.userId, req.user!.id))
+      .orderBy(desc(flexyCardPurchasesTable.createdAt));
+
+    res.json({ purchases });
+  } catch (err) {
+    req.log.error({ err }, "Failed to get card purchases");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.get("/admin/flexy-cards", requireAuth, requireRole("admin"), async (req: AuthenticatedRequest, res) => {
+  try {
+    const { operator, denomination, status } = req.query as { operator?: string; denomination?: string; status?: string };
+
+    let query = db.select().from(flexyCardInventoryTable).$dynamic();
+
+    const conditions = [];
+    if (operator) conditions.push(eq(flexyCardInventoryTable.operator, operator));
+    if (denomination) conditions.push(eq(flexyCardInventoryTable.denomination, denomination));
+    if (status === "available") conditions.push(eq(flexyCardInventoryTable.isUsed, false));
+    if (status === "used") conditions.push(eq(flexyCardInventoryTable.isUsed, true));
+
+    if (conditions.length > 0) {
+      query = query.where(and(...conditions));
+    }
+
+    const cards = await query.orderBy(desc(flexyCardInventoryTable.createdAt));
+
+    res.json({ cards, total: cards.length });
+  } catch (err) {
+    req.log.error({ err }, "Failed to list flexy cards");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.post("/admin/flexy-cards", requireAuth, requireRole("admin"), async (req: AuthenticatedRequest, res) => {
+  try {
+    const { operator, denomination, codes } = req.body as { operator: string; denomination: number; codes: string[] };
+
+    if (!VALID_OPERATORS.includes(operator)) {
+      res.status(400).json({ error: "Invalid operator" });
+      return;
+    }
+    if (!VALID_DENOMINATIONS.includes(denomination)) {
+      res.status(400).json({ error: "Invalid denomination" });
+      return;
+    }
+    if (!Array.isArray(codes) || codes.length === 0) {
+      res.status(400).json({ error: "Codes array is required" });
+      return;
+    }
+
+    const cleanCodes = codes.map((c) => c.trim()).filter(Boolean);
+    if (cleanCodes.length === 0) {
+      res.status(400).json({ error: "No valid codes provided" });
+      return;
+    }
+
+    const inserted = await db.insert(flexyCardInventoryTable).values(
+      cleanCodes.map((code) => ({
+        id: randomUUID(),
+        operator,
+        denomination: String(denomination),
+        code,
+        isUsed: false,
+        addedBy: req.user!.id,
+      }))
+    ).returning();
+
+    res.json({ inserted: inserted.length, cards: inserted });
+  } catch (err) {
+    req.log.error({ err }, "Failed to add flexy cards");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.delete("/admin/flexy-cards/:cardId", requireAuth, requireRole("admin"), async (req: AuthenticatedRequest, res) => {
+  try {
+    const { cardId } = req.params;
+
+    const [card] = await db.select().from(flexyCardInventoryTable).where(eq(flexyCardInventoryTable.id, cardId)).limit(1);
+    if (!card) {
+      res.status(404).json({ error: "Card not found" });
+      return;
+    }
+    if (card.isUsed) {
+      res.status(400).json({ error: "Cannot delete used card", message: "لا يمكن حذف بطاقة مستخدمة" });
+      return;
+    }
+
+    await db.delete(flexyCardInventoryTable).where(eq(flexyCardInventoryTable.id, cardId));
+    res.json({ success: true, message: "تم حذف البطاقة" });
+  } catch (err) {
+    req.log.error({ err }, "Failed to delete flexy card");
     res.status(500).json({ error: "Internal server error" });
   }
 });

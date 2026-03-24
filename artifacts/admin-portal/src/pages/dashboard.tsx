@@ -10,6 +10,7 @@ import {
   Shield, LogOut, Users, Wallet, TrendingUp, Search,
   Loader2, SendHorizonal, ToggleLeft, ToggleRight,
   RefreshCw, UserCheck, UserX, Trash2, KeyRound, Mail, Pencil, Check, UserPlus, X,
+  CreditCard, Plus, PackageOpen,
 } from "lucide-react";
 import { format } from "date-fns";
 import { arDZ } from "date-fns/locale";
@@ -46,8 +47,14 @@ export default function DashboardPage() {
   const [editUserId, setEditUserId] = useState<string | null>(null);
   const [editUserData, setEditUserData] = useState<Record<string, { name: string; shopName: string; phone: string; email: string; commissionRate: string }>>({});
   const [loadingEdit, setLoadingEdit] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"wholesale" | "all" | "forgot">("wholesale");
+  const [activeTab, setActiveTab] = useState<"wholesale" | "all" | "forgot" | "cards">("wholesale");
   const [showAddUser, setShowAddUser] = useState(false);
+
+  const [cardForm, setCardForm] = useState({ operator: "mobilis", denomination: "500", codesText: "" });
+  const [loadingAddCards, setLoadingAddCards] = useState(false);
+  const [cardsFilterOp, setCardsFilterOp] = useState("");
+  const [cardsFilterDenom, setCardsFilterDenom] = useState("");
+  const [cardsFilterStatus, setCardsFilterStatus] = useState("");
   const [loadingAddUser, setLoadingAddUser] = useState(false);
   const [addForm, setAddForm] = useState({ role: "wholesale" as "wholesale" | "retail", name: "", shopName: "", phone: "", email: "", password: "", commissionRate: "5", referredBy: "" });
   const [editReferredBy, setEditReferredBy] = useState<Record<string, string>>({});
@@ -88,6 +95,33 @@ export default function DashboardPage() {
       return res.json() as Promise<{ requests: Array<{ id: string; userId: string; userName: string; userPhone: string | null; userEmail: string | null; userRole: string; status: string; note: string | null; createdAt: string }> }>;
     },
     enabled: activeTab === "forgot",
+  });
+
+  interface FlexyCard {
+    id: string;
+    operator: string;
+    denomination: string;
+    code: string;
+    isUsed: boolean;
+    usedBy: string | null;
+    usedAt: string | null;
+    addedBy: string | null;
+    createdAt: string;
+  }
+
+  const cardsQueryKey = ["admin-flexy-cards", cardsFilterOp, cardsFilterDenom, cardsFilterStatus];
+  const { data: cardsData, isLoading: cardsLoading, refetch: refetchCards } = useQuery({
+    queryKey: cardsQueryKey,
+    queryFn: async () => {
+      const params = new URLSearchParams();
+      if (cardsFilterOp) params.set("operator", cardsFilterOp);
+      if (cardsFilterDenom) params.set("denomination", cardsFilterDenom);
+      if (cardsFilterStatus) params.set("status", cardsFilterStatus);
+      const res = await fetch(`/api/admin/flexy-cards?${params}`, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to load");
+      return res.json() as Promise<{ cards: FlexyCard[]; total: number }>;
+    },
+    enabled: activeTab === "cards",
   });
 
   const handleLogout = async () => {
@@ -309,6 +343,51 @@ export default function DashboardPage() {
     }
   };
 
+  const handleAddCards = async () => {
+    const codes = cardForm.codesText.split("\n").map((c) => c.trim()).filter(Boolean);
+    if (codes.length === 0) {
+      toast({ title: "يرجى إدخال أكواد البطاقات", variant: "destructive" });
+      return;
+    }
+    setLoadingAddCards(true);
+    try {
+      const res = await fetch("/api/admin/flexy-cards", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ operator: cardForm.operator, denomination: Number(cardForm.denomination), codes }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast({ title: "فشل إضافة البطاقات", description: data.message || data.error, variant: "destructive" });
+      } else {
+        toast({ title: `✅ تم إضافة ${data.inserted} بطاقة بنجاح` });
+        setCardForm((p) => ({ ...p, codesText: "" }));
+        refetchCards();
+      }
+    } catch {
+      toast({ title: "خطأ في الاتصال", variant: "destructive" });
+    } finally {
+      setLoadingAddCards(false);
+    }
+  };
+
+  const handleDeleteCard = async (cardId: string) => {
+    if (!window.confirm("هل أنت متأكد من حذف هذه البطاقة؟")) return;
+    try {
+      const res = await fetch(`/api/admin/flexy-cards/${cardId}`, { method: "DELETE", credentials: "include" });
+      const data = await res.json();
+      if (!res.ok) {
+        toast({ title: "فشل الحذف", description: data.message || data.error, variant: "destructive" });
+      } else {
+        toast({ title: data.message });
+        refetchCards();
+      }
+    } catch {
+      toast({ title: "خطأ في الاتصال", variant: "destructive" });
+    }
+  };
+
   const displayedUsers = (activeTab === "wholesale" ? wholesaleData?.users : allUsersData?.users) ?? [];
   const filteredUsers = displayedUsers.filter((u) =>
     [u.name, u.email, u.phone, u.shopName, u.referralCode].some(
@@ -393,7 +472,7 @@ export default function DashboardPage() {
 
         {/* Tabs + Search */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-          <div className="flex rounded-lg border border-border/60 bg-card p-1 gap-1">
+          <div className="flex rounded-lg border border-border/60 bg-card p-1 gap-1 flex-wrap">
             <button
               onClick={() => setActiveTab("wholesale")}
               className={`px-3 py-1.5 rounded-md text-sm font-medium transition-all ${activeTab === "wholesale" ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground hover:text-foreground"}`}
@@ -411,6 +490,13 @@ export default function DashboardPage() {
               className={`px-3 py-1.5 rounded-md text-sm font-medium transition-all ${activeTab === "forgot" ? "bg-amber-500 text-white shadow" : "text-muted-foreground hover:text-foreground"}`}
             >
               طلبات كلمة المرور
+            </button>
+            <button
+              onClick={() => setActiveTab("cards")}
+              className={`px-3 py-1.5 rounded-md text-sm font-medium transition-all flex items-center gap-1.5 ${activeTab === "cards" ? "bg-violet-600 text-white shadow" : "text-muted-foreground hover:text-foreground"}`}
+            >
+              <CreditCard className="h-3.5 w-3.5" />
+              بطاقات فليكسي
             </button>
           </div>
 
@@ -584,8 +670,166 @@ export default function DashboardPage() {
           </Card>
         )}
 
+        {/* Flexy Cards Tab */}
+        {activeTab === "cards" && (
+          <div className="space-y-6">
+            {/* Add Cards Form */}
+            <Card className="border-violet-500/30 bg-violet-500/5 p-5">
+              <p className="text-sm font-bold mb-4 flex items-center gap-2 text-violet-400">
+                <Plus className="h-4 w-4" />
+                إضافة أكواد بطاقات
+              </p>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="space-y-1">
+                  <label className="text-xs text-muted-foreground font-medium">المتعامل</label>
+                  <select
+                    value={cardForm.operator}
+                    onChange={(e) => setCardForm((p) => ({ ...p, operator: e.target.value }))}
+                    className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                  >
+                    <option value="mobilis">موبيليس (Mobilis)</option>
+                    <option value="djezzy">جيزي (Djezzy)</option>
+                    <option value="ooredoo">أوريدو (Ooredoo)</option>
+                    <option value="idoom">إيدوم / اتصالات الجزائر (Idoom)</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs text-muted-foreground font-medium">الفئة السعرية (DA)</label>
+                  <select
+                    value={cardForm.denomination}
+                    onChange={(e) => setCardForm((p) => ({ ...p, denomination: e.target.value }))}
+                    className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                  >
+                    <option value="500">500 DA</option>
+                    <option value="1000">1000 DA</option>
+                    <option value="2000">2000 DA</option>
+                  </select>
+                </div>
+                <div className="space-y-1 md:col-span-1">
+                  <label className="text-xs text-muted-foreground font-medium">أكواد البطاقات (كود في كل سطر)</label>
+                  <textarea
+                    value={cardForm.codesText}
+                    onChange={(e) => setCardForm((p) => ({ ...p, codesText: e.target.value }))}
+                    placeholder={"CODE001\nCODE002\nCODE003"}
+                    rows={4}
+                    dir="ltr"
+                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-ring resize-none"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end mt-4">
+                <Button size="sm" className="gap-2 bg-violet-600 hover:bg-violet-700 text-white" disabled={loadingAddCards} onClick={handleAddCards}>
+                  {loadingAddCards ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+                  إضافة البطاقات
+                </Button>
+              </div>
+            </Card>
+
+            {/* Cards Filter + List */}
+            <Card className="border-border/60 overflow-hidden">
+              <div className="px-5 py-3 bg-muted/20 border-b border-border/40 flex flex-wrap items-center gap-3 justify-between">
+                <div className="flex items-center gap-2">
+                  <PackageOpen className="h-4 w-4 text-violet-400" />
+                  <span className="text-sm font-semibold">مخزون البطاقات</span>
+                  {cardsData && <Badge variant="outline" className="text-xs">{cardsData.total} بطاقة</Badge>}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <select
+                    value={cardsFilterOp}
+                    onChange={(e) => setCardsFilterOp(e.target.value)}
+                    className="h-8 rounded-md border border-input bg-background px-2 text-xs focus:outline-none"
+                  >
+                    <option value="">كل المتعاملين</option>
+                    <option value="mobilis">موبيليس</option>
+                    <option value="djezzy">جيزي</option>
+                    <option value="ooredoo">أوريدو</option>
+                    <option value="idoom">إيدوم</option>
+                  </select>
+                  <select
+                    value={cardsFilterDenom}
+                    onChange={(e) => setCardsFilterDenom(e.target.value)}
+                    className="h-8 rounded-md border border-input bg-background px-2 text-xs focus:outline-none"
+                  >
+                    <option value="">كل الفئات</option>
+                    <option value="500">500 DA</option>
+                    <option value="1000">1000 DA</option>
+                    <option value="2000">2000 DA</option>
+                  </select>
+                  <select
+                    value={cardsFilterStatus}
+                    onChange={(e) => setCardsFilterStatus(e.target.value)}
+                    className="h-8 rounded-md border border-input bg-background px-2 text-xs focus:outline-none"
+                  >
+                    <option value="">الكل</option>
+                    <option value="available">متاحة</option>
+                    <option value="used">مستخدمة</option>
+                  </select>
+                  <button onClick={() => refetchCards()} className="text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1">
+                    <RefreshCw className="h-3 w-3" /> تحديث
+                  </button>
+                </div>
+              </div>
+
+              {cardsLoading ? (
+                <div className="flex items-center justify-center py-16">
+                  <Loader2 className="w-6 h-6 animate-spin text-violet-500" />
+                </div>
+              ) : !cardsData?.cards?.length ? (
+                <div className="py-16 text-center text-muted-foreground">
+                  <CreditCard className="w-12 h-12 mx-auto mb-3 opacity-30" />
+                  <p>لا توجد بطاقات</p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-border/40 bg-muted/20 text-xs text-muted-foreground">
+                        <th className="px-4 py-2.5 text-right font-medium">المتعامل</th>
+                        <th className="px-4 py-2.5 text-right font-medium">الفئة</th>
+                        <th className="px-4 py-2.5 text-right font-medium">الكود</th>
+                        <th className="px-4 py-2.5 text-center font-medium">الحالة</th>
+                        <th className="px-4 py-2.5 text-right font-medium">تاريخ الإضافة</th>
+                        <th className="px-4 py-2.5 text-center font-medium">حذف</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border/30">
+                      {cardsData.cards.map((card) => (
+                        <tr key={card.id} className="hover:bg-muted/10 transition-colors">
+                          <td className="px-4 py-3 font-medium capitalize">{card.operator}</td>
+                          <td className="px-4 py-3 font-mono">{card.denomination} DA</td>
+                          <td className="px-4 py-3 font-mono text-xs" dir="ltr">{card.code}</td>
+                          <td className="px-4 py-3 text-center">
+                            {card.isUsed ? (
+                              <Badge className="bg-red-500/10 text-red-500 border-red-500/20 text-xs">مستخدمة</Badge>
+                            ) : (
+                              <Badge className="bg-emerald-500/10 text-emerald-500 border-emerald-500/20 text-xs">متاحة</Badge>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-xs text-muted-foreground">
+                            {format(new Date(card.createdAt), "d MMM yyyy HH:mm", { locale: arDZ })}
+                          </td>
+                          <td className="px-4 py-3 text-center">
+                            {!card.isUsed && (
+                              <button
+                                onClick={() => handleDeleteCard(card.id)}
+                                className="inline-flex items-center justify-center w-7 h-7 rounded-md text-red-400 hover:bg-red-500/10 hover:text-red-500 transition-colors"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Card>
+          </div>
+        )}
+
         {/* Users Table */}
-        {activeTab !== "forgot" && (
+        {activeTab !== "forgot" && activeTab !== "cards" && (
         <Card className="border-border/60 overflow-hidden">
           {isLoading ? (
             <div className="flex items-center justify-center py-16">
