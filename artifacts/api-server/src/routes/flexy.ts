@@ -19,7 +19,7 @@ const VALID_DENOMINATIONS = [100, 500, 1000, 1500, 2000];
 
 export const COST_PRICES = {
   flexy: { 100: 98, 500: 480, 1000: 950, 2000: 1950 } as Record<number, number>,
-  cards_mobile: { 100: 98, 500: 480, 1000: 980, 2000: 1950 } as Record<number, number>,
+  cards_mobile: { 100: 98, 500: 480, 1000: 950, 2000: 1950 } as Record<number, number>,
   idoom_cards: { 500: 480, 1000: 970, 1500: 1450, 2000: 1950 } as Record<number, number>,
   idoom_direct: { 500: 480, 1000: 980, 2000: 1950 } as Record<number, number>,
 };
@@ -41,10 +41,11 @@ function getCostPrice(serviceType: keyof typeof COST_PRICES, denomination: numbe
     const config = wholesale.retailPriceConfig as Record<string, Record<string, number>> | null;
     const retailPrices = config?.[serviceType] as Record<string, number> | undefined;
     const retailPrice = retailPrices?.[String(denomination)];
-    if (retailPrice !== undefined) return retailPrice;
+    if (retailPrice !== undefined && retailPrice > 0) return retailPrice;
+    return denomination;
   }
 
-  return baseCost;
+  return denomination;
 }
 
 async function getMonthlyVolume(wholesaleId: string): Promise<number> {

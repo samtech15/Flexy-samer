@@ -23,7 +23,7 @@ const SECTION_LABELS: Record<keyof PriceConfig, string> = {
 
 const DEFAULT_COST: PriceConfig = {
   flexy: { 100: 98, 500: 480, 1000: 950, 2000: 1950 },
-  cards_mobile: { 100: 98, 500: 480, 1000: 980, 2000: 1950 },
+  cards_mobile: { 100: 98, 500: 480, 1000: 950, 2000: 1950 },
   idoom_cards: { 500: 480, 1000: 970, 1500: 1450, 2000: 1950 },
   idoom_direct: { 500: 480, 1000: 980, 2000: 1950 },
 };
@@ -111,7 +111,7 @@ export default function RetailPricingPage() {
           <Info className="w-5 h-5 text-blue-400 shrink-0 mt-0.5" />
           <div className="text-sm text-blue-300">
             <p className="font-semibold mb-1">كيف يعمل نظام الأسعار؟</p>
-            <p>أنت تدفع سعر التكلفة (السعر الأساسي للبائع بالجملة)، وتجار التجزئة التابعون لك يدفعون السعر الذي تحدده هنا. الفرق هو ربحك من كل عملية.</p>
+            <p>أنت تدفع سعر التكلفة المحدد من المطور. تجار التجزئة يدفعون السعر الذي تحدده هنا (الافتراضي = القيمة الاسمية الكاملة). الفرق بين ما يدفعه التاجر وتكلفتك هو ربحك المباشر. الزبون دائماً يستقبل القيمة الاسمية الكاملة على وصله.</p>
           </div>
         </div>
 
@@ -136,7 +136,7 @@ export default function RetailPricingPage() {
                   <tbody>
                     {denoms.map(denom => {
                       const costPrice = cost[denom] ?? denom;
-                      const retailPrice = retail[String(denom)] ?? 0;
+                      const retailPrice = retail[String(denom)] ?? denom;
                       const margin = retailPrice - costPrice;
                       return (
                         <tr key={denom} className="border-b border-border/30 hover:bg-muted/10">
@@ -147,11 +147,11 @@ export default function RetailPricingPage() {
                           <td className="py-3 px-3 text-center">
                             <Input
                               type="number"
-                              value={retail[String(denom)] ?? costPrice}
+                              value={retail[String(denom)] ?? denom}
                               onChange={e => handlePriceChange(section, String(denom), e.target.value)}
                               className="w-28 text-center font-mono h-8 mx-auto"
                               min={costPrice}
-                              max={denom}
+                              max={denom * 1.5}
                               step={1}
                             />
                           </td>
