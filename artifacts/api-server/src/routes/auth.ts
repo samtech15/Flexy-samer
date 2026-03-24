@@ -33,15 +33,18 @@ const registerSchema = z.object({
 const loginSchema = z.object({
   emailOrPhone: z.string().min(1, "البريد الإلكتروني أو رقم الهاتف مطلوب"),
   password: z.string().min(1, "كلمة المرور مطلوبة"),
+  rememberMe: z.boolean().optional(),
 });
 
-function setSessionCookie(res: Response, sid: string) {
+const REMEMBER_ME_TTL = 30 * 24 * 60 * 60 * 1000;
+
+function setSessionCookie(res: Response, sid: string, maxAge?: number) {
   res.cookie(SESSION_COOKIE, sid, {
     httpOnly: true,
     secure: true,
     sameSite: "none",
     path: "/",
-    maxAge: SESSION_TTL,
+    maxAge: maxAge ?? SESSION_TTL,
   });
 }
 
@@ -138,7 +141,7 @@ router.post("/auth/login", async (req: Request, res: Response) => {
     return;
   }
 
-  const { emailOrPhone, password } = parsed.data;
+  const { emailOrPhone, password, rememberMe } = parsed.data;
 
   const [user] = await db
     .select()
@@ -175,7 +178,8 @@ router.post("/auth/login", async (req: Request, res: Response) => {
 
   const sessionData: SessionData = { userId: user.id };
   const sid = await createSession(sessionData);
-  setSessionCookie(res, sid);
+  const cookieTTL = rememberMe ? REMEMBER_ME_TTL : SESSION_TTL;
+  setSessionCookie(res, sid, cookieTTL);
 
   const { passwordHash: _, ...safeUser } = user;
   res.json({ user: safeUser });

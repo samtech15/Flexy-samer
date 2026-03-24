@@ -46,9 +46,9 @@ router.get("/admin/all-users", requireAuth, requireRole("admin"), async (req: Au
 
 router.post("/admin/users", requireAuth, requireRole("admin"), async (req: AuthenticatedRequest, res) => {
   try {
-    const { name, shopName, phone, email, password, role, commissionRate } = req.body as {
+    const { name, shopName, phone, email, password, role, commissionRate, referredBy } = req.body as {
       name: string; shopName?: string; phone?: string; email: string;
-      password: string; role: "wholesale" | "retail"; commissionRate?: string;
+      password: string; role: "wholesale" | "retail"; commissionRate?: string; referredBy?: string;
     };
 
     if (!name?.trim() || !email?.trim() || !password || password.length < 6) {
@@ -61,6 +61,13 @@ router.post("/admin/users", requireAuth, requireRole("admin"), async (req: Authe
     const [exists] = await db.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.email, email.trim())).limit(1);
     if (exists) return res.status(409).json({ error: "Conflict", message: "البريد الإلكتروني مستخدم بالفعل" });
 
+    if (role === "retail" && referredBy) {
+      const [wholesaler] = await db.select({ id: usersTable.id, role: usersTable.role }).from(usersTable).where(eq(usersTable.id, referredBy)).limit(1);
+      if (!wholesaler || wholesaler.role !== "wholesale") {
+        return res.status(400).json({ error: "Bad Request", message: "تاجر الجملة المحدد غير صحيح" });
+      }
+    }
+
     const passwordHash = await bcrypt.hash(password, 12);
     const id = crypto.randomUUID();
     const referralCode = `SF${name.trim().slice(0, 3).toUpperCase()}${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
@@ -72,6 +79,7 @@ router.post("/admin/users", requireAuth, requireRole("admin"), async (req: Authe
       passwordHash, role,
       commissionRate: role === "wholesale" ? (commissionRate ?? "5") : "2",
       referralCode, isActive: true, profileComplete: true,
+      referredBy: role === "retail" && referredBy ? referredBy : null,
     }).returning();
 
     const { passwordHash: _ph, ...safe } = newUser;
@@ -249,6 +257,34 @@ router.patch("/admin/users/:userId/edit", requireAuth, requireRole("admin"), asy
     res.json({ user: safe, message: `تم تحديث بيانات ${updated.name} بنجاح` });
   } catch (err) {
     req.log.error({ err }, "Failed to edit user");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.patch("/admin/users/:userId", requireAuth, requireRole("admin"), async (req: AuthenticatedRequest, res) => {
+  try {
+    const { userId } = req.params;
+    const { referredBy } = req.body as { referredBy?: string | null };
+
+    const [target] = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+    if (!target) return res.status(404).json({ error: "Not Found", message: "المستخدم غير موجود" });
+
+    if (target.role !== "retail") {
+      return res.status(400).json({ error: "Bad Request", message: "يمكن تعيين تاجر الجملة لتجار التجزئة فقط" });
+    }
+
+    if (referredBy) {
+      const [wholesaler] = await db.select({ id: usersTable.id, role: usersTable.role }).from(usersTable).where(eq(usersTable.id, referredBy)).limit(1);
+      if (!wholesaler || wholesaler.role !== "wholesale") {
+        return res.status(400).json({ error: "Bad Request", message: "تاجر الجملة المحدد غير صحيح" });
+      }
+    }
+
+    const [updated] = await db.update(usersTable).set({ referredBy: referredBy || null, updatedAt: new Date() }).where(eq(usersTable.id, userId)).returning();
+    const { passwordHash: _ph, ...safe } = updated;
+    res.json({ user: safe, message: `تم تحديث تاجر الجملة لـ ${updated.name} بنجاح` });
+  } catch (err) {
+    req.log.error({ err }, "Failed to update referredBy");
     res.status(500).json({ error: "Internal server error" });
   }
 });

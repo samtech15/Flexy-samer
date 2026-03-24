@@ -49,7 +49,9 @@ export default function DashboardPage() {
   const [activeTab, setActiveTab] = useState<"wholesale" | "all" | "forgot">("wholesale");
   const [showAddUser, setShowAddUser] = useState(false);
   const [loadingAddUser, setLoadingAddUser] = useState(false);
-  const [addForm, setAddForm] = useState({ role: "wholesale" as "wholesale" | "retail", name: "", shopName: "", phone: "", email: "", password: "", commissionRate: "5" });
+  const [addForm, setAddForm] = useState({ role: "wholesale" as "wholesale" | "retail", name: "", shopName: "", phone: "", email: "", password: "", commissionRate: "5", referredBy: "" });
+  const [editReferredBy, setEditReferredBy] = useState<Record<string, string>>({});
+  const [loadingEditReferredBy, setLoadingEditReferredBy] = useState<string | null>(null);
 
   const { data: meData } = useQuery({
     queryKey: ["admin-user"],
@@ -116,7 +118,7 @@ export default function DashboardPage() {
         toast({ title: "فشل إنشاء الحساب", description: data.message, variant: "destructive" });
       } else {
         toast({ title: `✅ ${data.message}` });
-        setAddForm({ role: "wholesale", name: "", shopName: "", phone: "", email: "", password: "", commissionRate: "5" });
+        setAddForm({ role: "wholesale", name: "", shopName: "", phone: "", email: "", password: "", commissionRate: "5", referredBy: "" });
         setShowAddUser(false);
         refetchWholesale();
         if (activeTab === "all") refetchAll();
@@ -280,6 +282,30 @@ export default function DashboardPage() {
       toast({ title: "خطأ في الاتصال", variant: "destructive" });
     } finally {
       setLoadingEdit(null);
+    }
+  };
+
+  const handleSaveReferredBy = async (userId: string, userName: string) => {
+    setLoadingEditReferredBy(userId);
+    try {
+      const res = await fetch(`/api/admin/users/${userId}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ referredBy: editReferredBy[userId] || null }),
+      });
+      const resData = await res.json();
+      if (!res.ok) {
+        toast({ title: "فشل التحديث", description: resData.message, variant: "destructive" });
+      } else {
+        toast({ title: `✅ ${resData.message}` });
+        refetchWholesale();
+        if (activeTab === "all") refetchAll();
+      }
+    } catch {
+      toast({ title: "خطأ في الاتصال", variant: "destructive" });
+    } finally {
+      setLoadingEditReferredBy(null);
     }
   };
 
@@ -470,6 +496,22 @@ export default function DashboardPage() {
                   >
                     {[2,5,10,15,20,25,30,35,40,45,50].map((v) => (
                       <option key={v} value={String(v)}>{v}%</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              {/* Referred By Wholesale (retail only) */}
+              {addForm.role === "retail" && (
+                <div className="space-y-1 col-span-2 md:col-span-1">
+                  <label className="text-xs text-muted-foreground font-medium">تاجر الجملة (اختياري)</label>
+                  <select
+                    value={addForm.referredBy}
+                    onChange={(e) => setAddForm((p) => ({ ...p, referredBy: e.target.value }))}
+                    className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                  >
+                    <option value="">— بدون تاجر جملة —</option>
+                    {(wholesaleData?.users ?? []).map((w) => (
+                      <option key={w.id} value={w.id}>{w.name}{w.shopName ? ` — ${w.shopName}` : ""}</option>
                     ))}
                   </select>
                 </div>
@@ -805,6 +847,32 @@ export default function DashboardPage() {
                         حفظ التعديلات
                       </Button>
                     </div>
+                    {u.role === "retail" && (
+                      <div className="border-t border-amber-500/20 pt-3 space-y-2">
+                        <p className="text-xs text-muted-foreground font-medium">ربط بتاجر الجملة</p>
+                        <div className="flex gap-2 items-center">
+                          <select
+                            value={editReferredBy[u.id] ?? ""}
+                            onChange={(e) => setEditReferredBy((p) => ({ ...p, [u.id]: e.target.value }))}
+                            className="h-8 flex-1 rounded-md border border-input bg-background px-2 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+                          >
+                            <option value="">— بدون تاجر جملة —</option>
+                            {(wholesaleData?.users ?? []).map((w) => (
+                              <option key={w.id} value={w.id}>{w.name}{w.shopName ? ` — ${w.shopName}` : ""}</option>
+                            ))}
+                          </select>
+                          <Button
+                            size="sm"
+                            className="h-8 text-xs gap-1"
+                            disabled={loadingEditReferredBy === u.id}
+                            onClick={() => handleSaveReferredBy(u.id, u.name)}
+                          >
+                            {loadingEditReferredBy === u.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
+                            ربط
+                          </Button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
                 </div>
