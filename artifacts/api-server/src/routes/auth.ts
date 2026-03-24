@@ -401,6 +401,31 @@ router.get("/dashboard/stats", async (req: Request, res: Response) => {
     todayCommissions = tc?.earned ?? "0";
   }
 
+  const todayTxRows = await db
+    .select({ metadata: transactionsTable.metadata })
+    .from(transactionsTable)
+    .where(and(eq(transactionsTable.userId, user.id), gte(transactionsTable.createdAt, todayStart)));
+
+  let todayProfit = 0;
+  for (const row of todayTxRows) {
+    if (!row.metadata) continue;
+    try {
+      const meta = JSON.parse(String(row.metadata)) as { profit?: number };
+      if (typeof meta.profit === "number" && meta.profit > 0) todayProfit += meta.profit;
+    } catch {}
+  }
+
+  const fromRetailTxRows = await db
+    .select({ amount: transactionsTable.amount })
+    .from(transactionsTable)
+    .where(and(
+      eq(transactionsTable.userId, user.id),
+      eq(transactionsTable.type, "commission_credit"),
+      gte(transactionsTable.createdAt, todayStart)
+    ));
+  const fromRetailProfit = fromRetailTxRows.reduce((s, r) => s + parseFloat(String(r.amount ?? "0")), 0);
+  const totalTodayProfit = (todayProfit + fromRetailProfit).toFixed(2);
+
   const [freshUser] = await db.select({ balance: usersTable.balance }).from(usersTable).where(eq(usersTable.id, user.id)).limit(1);
 
   res.json({
@@ -411,6 +436,7 @@ router.get("/dashboard/stats", async (req: Request, res: Response) => {
     todayTransactions: todayTx?.todayCount ?? 0,
     todaySpent: Math.abs(parseFloat(todayTx?.todaySpent ?? "0")).toFixed(2),
     todayCommissions,
+    todayProfit: totalTodayProfit,
     recentTransactions: recentTx,
     monthlyData,
   });
@@ -453,6 +479,67 @@ router.patch("/markup/config", requireAuth, async (req: AuthenticatedRequest, re
     res.json({ markupConfig: updated.markupConfig, message: "تم حفظ هوامش الربح بنجاح" });
   } catch (err) {
     req.log?.error({ err }, "Failed to update markup config");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.get("/retail-price-config", requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const [user] = await db.select().from(usersTable).where(eq(usersTable.id, req.user!.id)).limit(1);
+    if (!user) return res.status(404).json({ error: "Not found" });
+
+    const defaultCostPrices = {
+      flexy: { 100: 98, 500: 480, 1000: 950, 2000: 1950 },
+      cards_mobile: { 100: 98, 500: 480, 1000: 980, 2000: 1950 },
+      idoom_cards: { 500: 480, 1000: 970, 1500: 1450, 2000: 1950 },
+      idoom_direct: { 500: 480, 1000: 980, 2000: 1950 },
+    };
+
+    const defaultRetailPrices = {
+      flexy: { 100: 99, 500: 490, 1000: 960, 2000: 1960 },
+      cards_mobile: { 100: 99, 500: 490, 1000: 990, 2000: 1960 },
+      idoom_cards: { 500: 490, 1000: 980, 1500: 1460, 2000: 1960 },
+      idoom_direct: { 500: 490, 1000: 990, 2000: 1960 },
+    };
+
+    res.json({
+      costPrices: defaultCostPrices,
+      retailPriceConfig: (user.retailPriceConfig as object) ?? defaultRetailPrices,
+    });
+  } catch (err) {
+    req.log?.error({ err }, "Failed to get retail price config");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.patch("/retail-price-config", requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    if (req.user!.role !== "wholesale" && req.user!.role !== "admin") {
+      return res.status(403).json({ error: "Forbidden", message: "فقط تجار الجملة يمكنهم تعديل هوامش التجزئة" });
+    }
+
+    const config = req.body as Record<string, Record<string, number>>;
+    const allowed = ["flexy", "cards_mobile", "idoom_cards", "idoom_direct"];
+    const sanitized: Record<string, Record<string, number>> = {};
+    for (const key of allowed) {
+      if (config[key] && typeof config[key] === "object") {
+        sanitized[key] = {};
+        for (const [denom, price] of Object.entries(config[key])) {
+          const p = Number(price);
+          if (!isNaN(p) && p > 0) sanitized[key][denom] = p;
+        }
+      }
+    }
+
+    const [updated] = await db
+      .update(usersTable)
+      .set({ retailPriceConfig: sanitized, updatedAt: new Date() } as Record<string, unknown>)
+      .where(eq(usersTable.id, req.user!.id))
+      .returning();
+
+    res.json({ retailPriceConfig: updated.retailPriceConfig, message: "تم حفظ أسعار التجزئة بنجاح" });
+  } catch (err) {
+    req.log?.error({ err }, "Failed to update retail price config");
     res.status(500).json({ error: "Internal server error" });
   }
 });

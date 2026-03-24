@@ -2,7 +2,8 @@ import { Switch, Route, Router as WouterRouter } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { useState } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
+import { useListNotifications } from "@workspace/api-client-react";
 
 import SmartHomePage from "@/pages/home";
 import LoginPage from "@/pages/auth/login";
@@ -23,6 +24,7 @@ import MarkupPage from "@/pages/markup";
 import NotificationsPage from "@/pages/notifications";
 import SettingsPage from "@/pages/settings";
 import TransferPage from "@/pages/transfer";
+import RetailPricingPage from "@/pages/retail-pricing";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient({
@@ -34,6 +36,40 @@ const queryClient = new QueryClient({
   },
 });
 
+function playNotificationSound() {
+  try {
+    const ctx = new (window.AudioContext || (window as unknown as {webkitAudioContext: typeof AudioContext}).webkitAudioContext)();
+    const oscillator = ctx.createOscillator();
+    const gainNode = ctx.createGain();
+    oscillator.connect(gainNode);
+    gainNode.connect(ctx.destination);
+    oscillator.type = "sine";
+    oscillator.frequency.setValueAtTime(880, ctx.currentTime);
+    oscillator.frequency.exponentialRampToValueAtTime(440, ctx.currentTime + 0.15);
+    gainNode.gain.setValueAtTime(0.3, ctx.currentTime);
+    gainNode.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
+    oscillator.start(ctx.currentTime);
+    oscillator.stop(ctx.currentTime + 0.4);
+  } catch {}
+}
+
+function NotificationSoundWatcher() {
+  const { data } = useListNotifications({
+    query: { refetchInterval: 15000 },
+  });
+  const prevCountRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const count = data?.notifications?.filter((n: {isRead: boolean}) => !n.isRead).length ?? 0;
+    if (prevCountRef.current !== null && count > prevCountRef.current) {
+      playNotificationSound();
+    }
+    prevCountRef.current = count;
+  }, [data]);
+
+  return null;
+}
+
 function WhatsAppIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" className="w-6 h-6">
@@ -44,15 +80,62 @@ function WhatsAppIcon() {
 
 function DeveloperFloat() {
   const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState({ x: 24, y: -90 });
+  const dragging = useRef(false);
+  const dragStart = useRef({ mx: 0, my: 0, px: 0, py: 0 });
+  const containerRef = useRef<HTMLDivElement>(null);
   const phone = "213778539501";
   const waLink = `https://wa.me/${phone}`;
 
+  const onPointerDown = useCallback((e: React.PointerEvent) => {
+    if ((e.target as HTMLElement).closest("a,button:not(.dev-drag-handle)")) return;
+    dragging.current = true;
+    dragStart.current = { mx: e.clientX, my: e.clientY, px: pos.x, py: pos.y };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    e.preventDefault();
+  }, [pos]);
+
+  const onPointerMove = useCallback((e: React.PointerEvent) => {
+    if (!dragging.current) return;
+    const dx = e.clientX - dragStart.current.mx;
+    const dy = e.clientY - dragStart.current.my;
+    setPos({ x: dragStart.current.px + dx, y: dragStart.current.py + dy });
+  }, []);
+
+  const onPointerUp = useCallback((e: React.PointerEvent) => {
+    if (!dragging.current) return;
+    const dx = Math.abs(e.clientX - dragStart.current.mx);
+    const dy = Math.abs(e.clientY - dragStart.current.my);
+    if (dx < 5 && dy < 5) setOpen(v => !v);
+    dragging.current = false;
+  }, []);
+
+  const style: React.CSSProperties = {
+    position: "fixed",
+    left: pos.x > 0 ? pos.x : undefined,
+    right: pos.x <= 0 ? Math.abs(pos.x) : undefined,
+    bottom: pos.y <= 0 ? Math.abs(pos.y) : undefined,
+    top: pos.y > 0 ? pos.y : undefined,
+    zIndex: 9999,
+    cursor: dragging.current ? "grabbing" : "grab",
+    userSelect: "none",
+    touchAction: "none",
+  };
+
   return (
-    <div className="fixed bottom-6 left-6 z-50 flex flex-col items-start gap-3">
+    <div
+      ref={containerRef}
+      style={style}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      className="flex flex-col items-start gap-3"
+    >
       {open && (
         <div
           className="bg-card border border-border/60 rounded-2xl shadow-2xl p-4 w-64 animate-in slide-in-from-bottom-2 duration-200"
           dir="rtl"
+          onPointerDown={e => e.stopPropagation()}
         >
           <div className="flex items-center gap-3 mb-3">
             <div className="w-10 h-10 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
@@ -82,17 +165,16 @@ function DeveloperFloat() {
             <WhatsAppIcon />
             0778 539 501
           </a>
+          <p className="text-[10px] text-muted-foreground/50 text-center mt-2 select-none">اسحب الأيقونة لتحريكها</p>
         </div>
       )}
 
       <button
-        onClick={() => setOpen((v) => !v)}
-        className={`w-14 h-14 rounded-full shadow-2xl flex items-center justify-center transition-all duration-300 ${
-          open
-            ? "bg-[#25D366] text-white scale-110 rotate-12"
-            : "bg-[#25D366] text-white hover:scale-110"
+        className={`dev-drag-handle w-14 h-14 rounded-full shadow-2xl flex items-center justify-center transition-all duration-300 ${
+          open ? "bg-[#25D366] text-white scale-110 rotate-12" : "bg-[#25D366] text-white hover:scale-110"
         }`}
-        title="تواصل مع المطور"
+        title="تواصل مع المطور — اسحب لتحريك"
+        style={{ cursor: "inherit" }}
       >
         <WhatsAppIcon />
       </button>
@@ -119,6 +201,7 @@ function Router() {
       <Route path="/admin/products" component={AdminProductsPage} />
       <Route path="/wholesale/commissions" component={CommissionsPage} />
       <Route path="/wholesale/transfer" component={TransferPage} />
+      <Route path="/wholesale/retail-pricing" component={RetailPricingPage} />
       <Route path="/markup" component={MarkupPage} />
       <Route path="/notifications" component={NotificationsPage} />
       <Route path="/settings" component={SettingsPage} />
@@ -133,6 +216,7 @@ function App() {
       <TooltipProvider>
         <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
           <Router />
+          <NotificationSoundWatcher />
         </WouterRouter>
         <DeveloperFloat />
         <Toaster />

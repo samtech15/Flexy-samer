@@ -52,7 +52,7 @@ export default function DashboardPage() {
     { title: "معاملات اليوم", value: stats?.todayTransactions ?? 0, icon: Activity, color: "text-blue-500", bg: "bg-blue-500/10" },
     { title: "مبيعات اليوم", value: `${parseFloat(stats?.todaySpent ?? "0").toFixed(2)} DA`, icon: CreditCard, color: "text-sky-500", bg: "bg-sky-500/10" },
     ...(user?.role === "admin" || user?.role === "wholesale"
-      ? [{ title: "ربح اليوم", value: `${parseFloat(stats?.todayCommissions ?? "0").toFixed(2)} DA`, icon: ArrowUpRight, color: "text-purple-500", bg: "bg-purple-500/10" }]
+      ? [{ title: "ربح اليوم", value: `${parseFloat((stats as {todayProfit?: string})?.todayProfit ?? stats?.todayCommissions ?? "0").toFixed(2)} DA`, icon: ArrowUpRight, color: "text-purple-500", bg: "bg-purple-500/10" }]
       : []),
     ...(user?.role === "admin"
       ? [{ title: "إجمالي المستخدمين", value: stats?.totalUsers || 0, icon: Users, color: "text-orange-500", bg: "bg-orange-500/10" }]

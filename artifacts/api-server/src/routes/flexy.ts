@@ -15,7 +15,37 @@ const flexyRechargeSchema = z.object({
 });
 
 const VALID_OPERATORS = ["mobilis", "djezzy", "ooredoo", "idoom"];
-const VALID_DENOMINATIONS = [100, 500, 1000, 2000];
+const VALID_DENOMINATIONS = [100, 500, 1000, 1500, 2000];
+
+export const COST_PRICES = {
+  flexy: { 100: 98, 500: 480, 1000: 950, 2000: 1950 } as Record<number, number>,
+  cards_mobile: { 100: 98, 500: 480, 1000: 980, 2000: 1950 } as Record<number, number>,
+  idoom_cards: { 500: 480, 1000: 970, 1500: 1450, 2000: 1950 } as Record<number, number>,
+  idoom_direct: { 500: 480, 1000: 980, 2000: 1950 } as Record<number, number>,
+};
+
+export const FACE_PRICES = {
+  flexy: { 100: 100, 500: 500, 1000: 1000, 2000: 2000 } as Record<number, number>,
+  cards_mobile: { 100: 100, 500: 500, 1000: 1000, 2000: 2000 } as Record<number, number>,
+  idoom_cards: { 500: 500, 1000: 1000, 1500: 1500, 2000: 2000 } as Record<number, number>,
+  idoom_direct: { 500: 500, 1000: 1000, 2000: 2000 } as Record<number, number>,
+};
+
+function getCostPrice(serviceType: keyof typeof COST_PRICES, denomination: number, user: typeof usersTable.$inferSelect, wholesale?: typeof usersTable.$inferSelect): number {
+  const costPrices = COST_PRICES[serviceType];
+  const baseCost = costPrices[denomination] ?? denomination;
+
+  if (user.role === "wholesale") return baseCost;
+
+  if (user.role === "retail" && wholesale) {
+    const config = wholesale.retailPriceConfig as Record<string, Record<string, number>> | null;
+    const retailPrices = config?.[serviceType] as Record<string, number> | undefined;
+    const retailPrice = retailPrices?.[String(denomination)];
+    if (retailPrice !== undefined) return retailPrice;
+  }
+
+  return baseCost;
+}
 
 async function getMonthlyVolume(wholesaleId: string): Promise<number> {
   const startOfMonth = new Date();
@@ -101,13 +131,23 @@ router.post("/flexy/recharge", requireAuth, async (req: AuthenticatedRequest, re
 
     const { operator, phoneNumber, amount } = parsed.data;
 
-    const currentBalance = parseFloat(user.balance);
-    if (currentBalance < amount) {
-      res.status(400).json({ error: "Insufficient balance", message: `Balance: ${currentBalance} DA, Required: ${amount} DA` });
+    let wholesale: typeof usersTable.$inferSelect | undefined;
+    if (user.role === "retail" && user.referredBy) {
+      const [ws] = await db.select().from(usersTable).where(eq(usersTable.id, user.referredBy)).limit(1);
+      wholesale = ws;
+    }
+
+    const chargedAmount = getCostPrice("flexy", amount, user, wholesale);
+    const profit = amount - chargedAmount;
+
+    const [freshUser] = await db.select().from(usersTable).where(eq(usersTable.id, user.id)).limit(1);
+    const currentBalance = parseFloat(freshUser.balance);
+    if (currentBalance < chargedAmount) {
+      res.status(400).json({ error: "Insufficient balance", message: `رصيد غير كافٍ. رصيدك: ${currentBalance.toFixed(2)} DA، تحتاج: ${chargedAmount.toFixed(2)} DA` });
       return;
     }
 
-    const newBalance = currentBalance - amount;
+    const newBalance = currentBalance - chargedAmount;
     await db.update(usersTable).set({ balance: newBalance.toFixed(2), updatedAt: new Date() }).where(eq(usersTable.id, user.id));
     await syncWalletBalance(user.id, newBalance.toFixed(2));
 
@@ -126,17 +166,18 @@ router.post("/flexy/recharge", requireAuth, async (req: AuthenticatedRequest, re
       id: txId,
       userId: user.id,
       type: "flexy_recharge",
-      amount: (-amount).toFixed(2),
+      amount: (-chargedAmount).toFixed(2),
       status: "completed",
-      description: `Flexy ${operator} - ${phoneNumber}`,
+      description: `فليكسي ${operator} - ${phoneNumber} (${amount} DA)`,
+      metadata: JSON.stringify({ face_value: amount, cost_price: chargedAmount, profit }),
     });
 
     await db.insert(notificationsTable).values({
       id: randomUUID(),
       userId: user.id,
       type: "transaction",
-      title: "Recharge Flexy effectuée",
-      message: `Recharge de ${amount} DA vers ${phoneNumber} (${operator}) réussie`,
+      title: "تم تنفيذ شحن فليكسي",
+      message: `تم شحن ${amount} DA إلى ${phoneNumber} (${operator})`,
       isRead: false,
     });
 
@@ -145,13 +186,31 @@ router.post("/flexy/recharge", requireAuth, async (req: AuthenticatedRequest, re
         id: randomUUID(),
         userId: user.id,
         type: "low_balance",
-        title: "Solde faible",
-        message: `Votre solde est faible: ${newBalance.toFixed(2)} DA`,
+        title: "رصيد منخفض",
+        message: `رصيدك منخفض: ${newBalance.toFixed(2)} DA`,
         isRead: false,
       });
     }
 
-    await creditCommission(user.id, amount, txId);
+    if (user.role === "retail" && wholesale) {
+      const wholesaleProfit = chargedAmount - (COST_PRICES.flexy[amount] ?? amount);
+      if (wholesaleProfit > 0) {
+        const wholesaleNewBal = parseFloat(wholesale.balance) + wholesaleProfit;
+        await db.update(usersTable).set({ balance: wholesaleNewBal.toFixed(2), updatedAt: new Date() }).where(eq(usersTable.id, wholesale.id));
+        await syncWalletBalance(wholesale.id, wholesaleNewBal.toFixed(2));
+        await db.insert(transactionsTable).values({
+          id: randomUUID(),
+          userId: wholesale.id,
+          type: "commission_credit",
+          amount: wholesaleProfit.toFixed(2),
+          status: "completed",
+          description: `هامش ربح فليكسي ${operator} ${amount} DA من تاجر التجزئة`,
+          metadata: JSON.stringify({ retail_user_id: user.id, face_value: amount, retail_price: chargedAmount, cost_price: COST_PRICES.flexy[amount] }),
+        });
+      }
+    }
+
+    await creditCommission(user.id, chargedAmount, txId);
 
     res.json(recharge);
   } catch (err) {
@@ -220,9 +279,19 @@ router.post("/flexy/cards/purchase", requireAuth, async (req: AuthenticatedReque
       return;
     }
 
+    let wholesale: typeof usersTable.$inferSelect | undefined;
+    if (freshUser.role === "retail" && freshUser.referredBy) {
+      const [ws] = await db.select().from(usersTable).where(eq(usersTable.id, freshUser.referredBy)).limit(1);
+      wholesale = ws;
+    }
+
+    const serviceType = operator === "idoom" ? "idoom_cards" : "cards_mobile";
+    const chargedAmount = getCostPrice(serviceType, denomination, freshUser, wholesale);
+    const profit = denomination - chargedAmount;
+
     const currentBalance = parseFloat(freshUser.balance);
-    if (currentBalance < denomination) {
-      res.status(400).json({ error: "Insufficient balance", message: `رصيد غير كافٍ. رصيدك الحالي: ${currentBalance.toFixed(2)} DA، وتحتاج: ${denomination} DA` });
+    if (currentBalance < chargedAmount) {
+      res.status(400).json({ error: "Insufficient balance", message: `رصيد غير كافٍ. رصيدك: ${currentBalance.toFixed(2)} DA، تحتاج: ${chargedAmount.toFixed(2)} DA` });
       return;
     }
 
@@ -243,7 +312,7 @@ router.post("/flexy/cards/purchase", requireAuth, async (req: AuthenticatedReque
       return;
     }
 
-    const newBalance = currentBalance - denomination;
+    const newBalance = currentBalance - chargedAmount;
     const purchaseId = randomUUID();
     const txId = randomUUID();
 
@@ -263,16 +332,17 @@ router.post("/flexy/cards/purchase", requireAuth, async (req: AuthenticatedReque
         operator,
         denomination: String(denomination),
         code: availableCard.code,
-        amountPaid: String(denomination),
+        amountPaid: chargedAmount.toFixed(2),
       }).returning();
 
       await tx.insert(transactionsTable).values({
         id: txId,
         userId,
         type: "flexy_card_purchase",
-        amount: (-denomination).toFixed(2),
+        amount: (-chargedAmount).toFixed(2),
         status: "completed",
         description: `بطاقة ${operator} ${denomination} DA`,
+        metadata: JSON.stringify({ face_value: denomination, cost_price: chargedAmount, profit }),
       });
 
       return [newPurchase];
@@ -300,7 +370,25 @@ router.post("/flexy/cards/purchase", requireAuth, async (req: AuthenticatedReque
       });
     }
 
-    await creditCommission(userId, denomination, txId);
+    if (freshUser.role === "retail" && wholesale) {
+      const costForOp = (COST_PRICES as Record<string, Record<number, number>>)[serviceType]?.[denomination] ?? denomination;
+      const wholesaleProfit = chargedAmount - costForOp;
+      if (wholesaleProfit > 0) {
+        const wholesaleNewBal = parseFloat(wholesale.balance) + wholesaleProfit;
+        await db.update(usersTable).set({ balance: wholesaleNewBal.toFixed(2), updatedAt: new Date() }).where(eq(usersTable.id, wholesale.id));
+        await syncWalletBalance(wholesale.id, wholesaleNewBal.toFixed(2));
+        await db.insert(transactionsTable).values({
+          id: randomUUID(),
+          userId: wholesale.id,
+          type: "commission_credit",
+          amount: wholesaleProfit.toFixed(2),
+          status: "completed",
+          description: `هامش ربح بطاقة ${operator} ${denomination} DA من تاجر التجزئة`,
+        });
+      }
+    }
+
+    await creditCommission(userId, chargedAmount, txId);
 
     res.json({
       purchase,

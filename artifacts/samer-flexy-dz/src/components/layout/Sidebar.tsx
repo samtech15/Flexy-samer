@@ -47,12 +47,14 @@ export function AppSidebar() {
     setTimeout(() => logout(), 50);
   };
   const { setOpenMobile } = useSidebar();
-  const [isDark, setIsDark] = useState(false);
+  const [isDark, setIsDark] = useState(() => {
+    const stored = localStorage.getItem("theme");
+    if (stored) return stored === "dark";
+    return document.documentElement.classList.contains("dark");
+  });
   const [isRtl, setIsRtl] = useState(true);
 
   useEffect(() => {
-    const isDarkMode = document.documentElement.classList.contains("dark");
-    setIsDark(isDarkMode);
     const dir = document.documentElement.getAttribute("dir");
     setIsRtl(dir !== "ltr");
   }, []);
@@ -61,6 +63,7 @@ export function AppSidebar() {
     const newDark = !isDark;
     setIsDark(newDark);
     document.documentElement.classList.toggle("dark", newDark);
+    localStorage.setItem("theme", newDark ? "dark" : "light");
   };
 
   const toggleDirection = () => {
@@ -92,6 +95,7 @@ export function AppSidebar() {
     { title: "شبكتي", url: "/wholesale/commissions", icon: Network, roles: ["wholesale", "admin"] },
     { title: "تحويل الرصيد", url: "/wholesale/transfer", icon: ArrowLeftRight, roles: ["wholesale"] },
     { title: "هوامش الربح", url: "/markup", icon: TrendingUp, roles: ["wholesale"] },
+    { title: "أسعار التجزئة", url: "/wholesale/retail-pricing", icon: TrendingUp, roles: ["wholesale"] },
   ];
 
   const filteredNav = navItems.filter(item => item.roles.includes(user?.role as string));

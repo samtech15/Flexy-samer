@@ -21,6 +21,12 @@ export const usersTable = pgTable("users", {
   pinEnabled: boolean("pin_enabled").notNull().default(false),
   pinCode: text("pin_code"),
   markupConfig: jsonb("markup_config").$type<{ flexy?: number; iptv?: number; games?: number; default?: number }>(),
+  retailPriceConfig: jsonb("retail_price_config").$type<{
+    flexy?: Record<string, number>;
+    cards?: Record<string, number>;
+    idoom_cards?: Record<string, number>;
+    idoom_direct?: Record<string, number>;
+  }>(),
   wilaya: text("wilaya"),
   municipality: text("municipality"),
   address: text("address"),
