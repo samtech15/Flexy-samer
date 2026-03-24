@@ -244,35 +244,41 @@ router.post("/flexy/cards/purchase", requireAuth, async (req: AuthenticatedReque
     }
 
     const newBalance = currentBalance - denomination;
-    await db.update(usersTable).set({ balance: newBalance.toFixed(2), updatedAt: new Date() }).where(eq(usersTable.id, userId));
-    await syncWalletBalance(userId, newBalance.toFixed(2));
-
-    await db.update(flexyCardInventoryTable).set({
-      isUsed: true,
-      usedBy: userId,
-      usedAt: new Date(),
-    }).where(eq(flexyCardInventoryTable.id, availableCard.id));
-
     const purchaseId = randomUUID();
-    const [purchase] = await db.insert(flexyCardPurchasesTable).values({
-      id: purchaseId,
-      userId,
-      cardId: availableCard.id,
-      operator,
-      denomination: String(denomination),
-      code: availableCard.code,
-      amountPaid: String(denomination),
-    }).returning();
-
     const txId = randomUUID();
-    await db.insert(transactionsTable).values({
-      id: txId,
-      userId,
-      type: "flexy_card_purchase",
-      amount: (-denomination).toFixed(2),
-      status: "completed",
-      description: `بطاقة ${operator} ${denomination} DA`,
+
+    const [purchase] = await db.transaction(async (tx) => {
+      await tx.update(usersTable).set({ balance: newBalance.toFixed(2), updatedAt: new Date() }).where(eq(usersTable.id, userId));
+
+      await tx.update(flexyCardInventoryTable).set({
+        isUsed: true,
+        usedBy: userId,
+        usedAt: new Date(),
+      }).where(eq(flexyCardInventoryTable.id, availableCard.id));
+
+      const [newPurchase] = await tx.insert(flexyCardPurchasesTable).values({
+        id: purchaseId,
+        userId,
+        cardId: availableCard.id,
+        operator,
+        denomination: String(denomination),
+        code: availableCard.code,
+        amountPaid: String(denomination),
+      }).returning();
+
+      await tx.insert(transactionsTable).values({
+        id: txId,
+        userId,
+        type: "flexy_card_purchase",
+        amount: (-denomination).toFixed(2),
+        status: "completed",
+        description: `بطاقة ${operator} ${denomination} DA`,
+      });
+
+      return [newPurchase];
     });
+
+    await syncWalletBalance(userId, newBalance.toFixed(2));
 
     await db.insert(notificationsTable).values({
       id: randomUUID(),
@@ -288,13 +294,13 @@ router.post("/flexy/cards/purchase", requireAuth, async (req: AuthenticatedReque
         id: randomUUID(),
         userId,
         type: "low_balance",
-        title: "Solde faible",
-        message: `Votre solde est faible: ${newBalance.toFixed(2)} DA`,
+        title: "رصيد منخفض",
+        message: `رصيدك منخفض: ${newBalance.toFixed(2)} DA`,
         isRead: false,
       });
     }
 
-    await creditCommission(user.id, denomination, txId);
+    await creditCommission(userId, denomination, txId);
 
     res.json({
       purchase,
@@ -303,7 +309,7 @@ router.post("/flexy/cards/purchase", requireAuth, async (req: AuthenticatedReque
     });
   } catch (err) {
     req.log.error({ err }, "Failed to purchase flexy card");
-    res.status(500).json({ error: "Internal server error" });
+    res.status(500).json({ error: "Internal server error", message: "حدث خطأ في الخادم، يرجى المحاولة مرة أخرى" });
   }
 });
 
